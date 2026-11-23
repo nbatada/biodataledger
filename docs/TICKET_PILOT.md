@@ -131,11 +131,42 @@ For each ticket, share the summary, anonymous task label, workflow arm, model an
 
 ## Use this with the agents
 
+For a saved figure, give the implementer a starting point at dispatch. In the
+BDL arm, paste the following read-only lookup into the brief with the actual
+project folder and the full reference returned when the figure was registered.
+Use the Python environment with BioDataLedger installed. The exact reference
+also checks that the recipient opened the intended project. In the baseline
+arm, supply the matching project folder, figure path and manifest or receipt
+path. Include preparation time when comparing the two handoffs.
+
+```python
+from biodataledger import ProjectBundle
+
+p = ProjectBundle.open(project_dir="[absolute project folder]")
+print(p.status())
+figure_ref = {"project_id": "[project UUID]", "id": "[figure ID]", "revision": 1}
+figure = p.get_figure(figure_ref, compact=True)
+print(figure)
+for input_ref in figure["analytical_inputs"]:
+    print(input_ref, p.get_data(ref=input_ref).path)
+```
+
+Replace all three reference fields, including the example revision. If lookup
+fails, report the error before drawing conclusions about the figure.
+For a dataset-version question, compare the version required by the study with
+the version recorded in the source data tied to the figure. For example, check
+the input file against the run receipt and inspect its `dataset_revision`
+column when present. A ledger revision
+such as `DATA-001@1` identifies a registry record. If the source version cannot
+be established, report it as unknown.
+
 Give the same brief instructions to the manager and implementer. Set the ticket path and acceptance conditions for this task first.
 
 ```text
 The scientist has enabled ticket timing for this task. The manager starts the
 ticket at dispatch. Reuse the same local ticket path in the implementer chat.
+For a saved figure, start with the exact lookup or manifest path supplied with
+this brief. Report lookup errors and check the source evidence for the question.
 Record lookup when you identify the requested exact source. Record delivery
 when the figure and review card reach the scientist. Keep each correction on
 the same ticket. Leave the decision open until the scientist gives it.
