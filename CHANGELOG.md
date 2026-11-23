@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added read-only `ProjectBundle.compare_sample_ids(expected_ids, observed_ids)` in
+  native Python and R. It reports exact missing/extra supplied IDs, distinguishes
+  absent from empty evidence, and rejects duplicate or invalid IDs without implying
+  scientific validity or approval. See [Check which samples contributed to a figure](docs/TICKET_PILOT.md#check-which-samples-contributed-to-a-figure).
+
 ## 0.22.0 — ticket pilot
 
 - Add an opt-in terminal companion for timing a scientific ticket across deliveries, corrections and scientist review. Benchmark selected commands or an existing live process, and compare storage within an explicit directory. See [the pilot guide](docs/TICKET_PILOT.md).

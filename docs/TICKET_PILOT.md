@@ -160,6 +160,59 @@ column when present. A ledger revision
 such as `DATA-001@1` identifies a registry record. If the source version cannot
 be established, report it as unknown.
 
+### Check which samples contributed to a figure
+
+For each comparison, take the expected IDs from the scientist's approved
+comparison manifest. Take the observed IDs from the exact plotting input or
+analysis output that records the libraries contributing to that panel. Use one
+ID per library on each side. A project-wide sample sheet alone cannot establish
+either list. An aggregate plot table may need a linked membership manifest.
+
+With a local build that includes `compare_sample_ids`, compare the two lists
+in the loaded project. Supply the exact DATA refs for the two retained CSVs
+as `comparison_ref` and `panel_membership_ref`. Each CSV in this example has
+one row per library and a `library_id` column.
+
+```python
+import csv
+
+expected_path = p.resolve_data(ref=comparison_ref, verify="sha256").path
+observed_path = p.resolve_data(ref=panel_membership_ref, verify="sha256").path
+
+def read_library_ids(path):
+    with path.open(newline="", encoding="utf-8-sig") as source:
+        reader = csv.DictReader(source)
+        if (reader.fieldnames or []).count("library_id") != 1:
+            raise ValueError("Expected one library_id column")
+        return [row["library_id"] for row in reader]
+
+expected = read_library_ids(expected_path)
+observed = read_library_ids(observed_path)
+print(p.compare_sample_ids(expected_ids=expected, observed_ids=observed))
+```
+
+In an existing R session, use its project handle (for example,
+`p <- session$project()`). Read both ID columns as character to preserve
+leading zeros.
+
+```r
+read_library_ids <- function(ref) {
+  path <- p$resolve_data(ref = ref, verify = "sha256")$path
+  table <- read.csv(path, colClasses = "character", na.strings = character(),
+                    check.names = FALSE)
+  stopifnot(sum(names(table) == "library_id") == 1L)
+  table[["library_id"]]
+}
+p$compare_sample_ids(read_library_ids(comparison_ref),
+                     read_library_ids(panel_membership_ref))
+```
+
+If a source is unavailable, pass
+`None` or `NULL` for that side. Include the two source references with the
+comparison on the review card. Matching IDs establish agreement between those
+lists. The link from each list to the requested ticket and figure still needs
+its own evidence.
+
 Give the same brief instructions to the manager and implementer. Set the ticket path and acceptance conditions for this task first.
 
 ```text

@@ -1649,6 +1649,11 @@ class ProjectBundle:
         from .protocol import compare_protocol
         return compare_protocol(self, ref, executions, approval_ref)
 
+    def compare_sample_ids(self, expected_ids, observed_ids):
+        """Read-only exact comparison of explicitly supplied sample/library IDs."""
+        from .sample_ids import compare_sample_ids
+        return compare_sample_ids(expected_ids, observed_ids)
+
     def rebind_external(self, ref, path, reason):
         require(isinstance(reason, str) and reason.strip(), "rebind reason required")
         rec = self._record(ref)

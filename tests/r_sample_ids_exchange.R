@@ -1,0 +1,6 @@
+args <- commandArgs(trailingOnly = TRUE)
+library(BioDataLedger)
+request <- jsonlite::fromJSON(args[[2]], simplifyVector = FALSE)
+project <- ProjectBundle$open(args[[1]])
+ids <- function(x) if (is.null(x)) NULL else as.character(unlist(x, use.names = FALSE))
+cat(jsonlite::toJSON(project$compare_sample_ids(ids(request$expected_ids), ids(request$observed_ids)), auto_unbox = TRUE, null = 'null'))
