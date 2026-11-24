@@ -351,6 +351,28 @@
   result$items <- .arr(lapply(result$items, function(m) .presentation_summary(state, state$records[[m$slot]], m$reading)))
   c(.obj(project = .presentation_project(state), historical = historical, presentation_status_counts = statuses), result)
 }
+
+.resolve_named_output <- function(state, resolve_data, topic, description) {
+  if (!.presentation_token(topic, 64L)) .fail('topic must be an ASCII topic token')
+  if (!.presentation_token(description, 96L)) .fail('description must be an ASCII filename token')
+  latest <- attr(state, 'record_index')$latest
+  matches <- Filter(function(rec) {
+    if (!identical(rec$kind, 'data') || !identical(rec$status, 'active')) return(FALSE)
+    parsed <- .presentation_read(rec)
+    identical(parsed$status, 'declared') && identical(parsed$descriptor$primary_topic, topic) &&
+      identical(parsed$descriptor$description, description)
+  }, lapply(ls(latest, sorted = FALSE), function(id) state$records[[get(id, latest)]]))
+  if (!length(matches)) .fail('NO_MATCH: no active latest DATA has this exact primary_topic and description')
+  if (length(matches) != 1L) .fail('AMBIGUOUS: multiple active latest DATA records have this exact primary_topic and description')
+  rec <- matches[[1L]]
+  verified <- resolve_data(ref = .make_ref(state, rec), verify = 'sha256')
+  producer <- rec$scope$transformation_ref
+  producer_record <- if (is.null(producer)) NULL else .record(state, producer)
+  .obj(ref = .make_ref(state, rec), path = verified$path,
+       observed_sha256 = verified$verification$observed_sha256,
+       producer_ref = .copy(producer), producer_name = if (is.null(producer_record)) NULL else producer_record$name,
+       producer_status = if (is.null(producer)) 'unknown' else 'declared')
+}
 .presentation_figure_info <- function(state, rec, owner, limit, offset) {
   value <- rec$details[[.figure_sources_key]]
   source_status <- "missing"; descriptor <- NULL

@@ -77,24 +77,21 @@ Replace the two labels with those used by the project.
 
 ```python
 topic, table = "ticket-018", "shared-higher"
-page = p.find_outputs(topic=topic, query=table, kind="DATA")
-if page["truncated"]:
-    raise ValueError("Incomplete search. Continue with next_offset before selecting.")
-matches = [item for item in page["items"]
-           if item["record_status"] == "active"
-           and item["presentation"]["primary_topic"] == topic
-           and item["presentation"]["description"] == table]
-if len(matches) != 1:
-    raise ValueError(f"Found {len(matches)} exact active matches. Check the ticket and table labels.")
-ref = matches[0]["ref"]
-data = p.resolve_data(ref=ref, verify="sha256")
-producer = p.get_info(ref)["producer"]
-print(ref, data.path, data.verification["observed_sha256"], producer)
+output = p.resolve_named_output(topic, table)
+print(output["ref"], output["path"], output["observed_sha256"], output["producer_name"])
 ```
 
-The printed producer is the recorded analysis link. An absent link leaves
-the producer unknown. If the output was never tagged, start with the exact
-analysis ref when available and inspect its immediate outputs with `get_info`.
+The resolver checks only an exact active latest DATA match and its selected file.
+It rejects no match, ambiguity, or changed bytes; an absent producer stays unknown.
+If the output was never tagged, start with the exact analysis ref when available
+and inspect its immediate outputs with `get_info`.
+
+For a client without `resolve_named_output`, use the version-compatible
+[multi-call fallback](../api/OUTPUT_DISCOVERY_V1.md#find-and-inspect): page
+`find_outputs(topic=topic, query=table, kind="DATA")` to completion on one
+unchanged loaded handle, retain only active exact primary-topic/description
+matches, require exactly one, then call `resolve_data(ref=..., verify="sha256")`
+and `get_info(ref)` for the producer. Never select from a truncated page.
 
 ## Keep figure discovery small
 

@@ -204,6 +204,16 @@ their status. Semantic filters exclude those outputs; `presentation_status_count
 covers the selected kind and revision scope before applying semantic filters.
 Lifecycle status is reported independently.
 
+`resolve_named_output(topic, description)` is the strict retrieval path when both
+labels are known. It scans loaded latest DATA metadata once and requires exact,
+case-sensitive equality to the recorded primary topic and description. It does not
+use pagination or fuzzy matching, so more than 100 similar same-topic outputs do
+not prevent exact resolution. It rejects no match or multiple active exact matches,
+then verifies only the selected file's registered SHA-256. Its result has the exact
+ref, verified path, observed digest, and the exact declared producer ref and full
+name; absent producer evidence stays explicit as unknown. It does not establish
+execution, scientific validity, or approval.
+
 `get_info(ref, limit=20, offset=0)` inspects an exact DATA, FIG or ANA without
 resolving paths. It returns recorded fields, declared presentation, and the
 exact analytical source fields when recorded. Each of `record` and

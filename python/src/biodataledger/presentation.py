@@ -409,6 +409,30 @@ def find_outputs(project, topic, question, query, kind, document_id, limit, offs
     return {"project": _project(project), "historical": historical, "presentation_status_counts": statuses, **result}
 
 
+def resolve_named_output(project, topic, description):
+    """Verify the one active latest DATA with these exact presentation labels."""
+    require(_token(topic, 64), "topic must be an ASCII topic token")
+    require(_token(description, 96), "description must be an ASCII filename token")
+    matches = []
+    for rec in project._latest_index.values():
+        if rec["kind"] != "data" or rec["status"] != "active":
+            continue
+        status, presentation = _read(rec)
+        if status == "declared" and presentation["primary_topic"] == topic and presentation["description"] == description:
+            matches.append(rec)
+    require(matches, "NO_MATCH: no active latest DATA has this exact primary_topic and description")
+    require(len(matches) == 1, "AMBIGUOUS: multiple active latest DATA records have this exact primary_topic and description")
+    rec = matches[0]
+    verified = project.resolve_data(ref=project._ref(rec), verify="sha256")
+    producer = (rec.get("scope") or {}).get("transformation_ref")
+    producer_record = project._record(producer, "analysis") if producer is not None else None
+    return {"ref": project._ref(rec), "path": str(verified.path),
+            "observed_sha256": verified.verification["observed_sha256"],
+            "producer_ref": deepcopy(producer),
+            "producer_name": producer_record["name"] if producer_record is not None else None,
+            "producer_status": "declared" if producer is not None else "unknown"}
+
+
 def _figure_info(project, rec, owner, limit, offset):
     from .figure_sources import KEY as SOURCE_KEY, normalize, recognized
 

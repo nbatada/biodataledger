@@ -1991,6 +1991,11 @@ class ProjectBundle:
         from .presentation import find_outputs
         return find_outputs(self, topic, question, query, kind, document_id, limit, offset, historical)
 
+    def resolve_named_output(self, topic, description):
+        """Verify one active latest DATA selected by exact presentation labels."""
+        from .presentation import resolve_named_output
+        return resolve_named_output(self, topic, description)
+
     def get_info(self, ref, limit=20, offset=0):
         """Inspect exact recorded sources and immediate outputs without file checks."""
         from .presentation import get_info

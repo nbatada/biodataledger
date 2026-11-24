@@ -292,6 +292,15 @@ R       p$find_outputs(topic = NULL, question = NULL, query = NULL, kind = NULL,
 
 Search retained DATA and FIG by recorded presentation topics, question text, free text, kind (`DATA` or `FIG`), or exact case-sensitive `document_id`. Filters combine. The default includes the latest revision of each DATA or FIG ID. Set `historical=True` or `TRUE` to include earlier revisions. Inspect `record_status` independently of revision scope. Returns `items`, `total`, `offset`, `next_offset`, and `truncated` with report context. Use a limit of 1–100 and a nonnegative offset. Continue on the same unchanged handle. Use `p.find_outputs(topic="QC")` or `p$find_outputs(topic="QC")`, then inspect an exact returned ref. See [matching rules and paired examples](api/OUTPUT_DISCOVERY_V1.md#find-and-inspect).
 
+### resolve_named_output
+
+```text
+Python  p.resolve_named_output(topic, description)
+R       p$resolve_named_output(topic, description)
+```
+
+Resolve one active latest DATA record whose recorded `primary_topic` and `description` both match exactly, then verify only that selected file against its registered SHA-256. It uses one loaded-metadata pass over latest DATA records rather than a paged fuzzy search. It rejects `NO_MATCH`, `AMBIGUOUS`, or a missing/changed digest; it never substitutes a similarly named output. The result contains the exact `ref`, verified `path`, `observed_sha256`, and the declared producer's exact `producer_ref` and full `producer_name`; absent producer evidence is explicit as null fields and `producer_status="unknown"`. This establishes file identity only, not execution, scientific validity, or approval.
+
 ### recent_figures
 
 ```text

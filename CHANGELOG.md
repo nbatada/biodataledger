@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added native read-only `resolve_named_output(topic, description)` to retrieve one
+  exact active latest tagged DATA output, verify its registered bytes, and return
+  its exact declared producer without implying execution or scientific approval.
+
 - Added read-only `ProjectBundle.compare_sample_ids(expected_ids, observed_ids)` in
   native Python and R. It reports exact missing/extra supplied IDs, distinguishes
   absent from empty evidence, and rejects duplicate or invalid IDs without implying

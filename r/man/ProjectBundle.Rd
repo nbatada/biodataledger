@@ -26,6 +26,7 @@ reference to \code{output_name(ref)}. The generation date is supplied by the
 caller; a presentation revision does not regenerate the file.
 \code{find_outputs(topic = NULL, question = NULL, query = NULL, kind = NULL, document_id = NULL, limit = 20, offset = 0, historical = FALSE)}
 searches recorded presentation metadata.
+\code{resolve_named_output(topic, description)} makes one loaded-metadata pass over active latest DATA records for exact recorded primary-topic and description equality, then verifies only the selected file against its registered SHA-256. It rejects no match, ambiguity, missing digest, or changed bytes without substituting a similarly named output. The result has the exact reference, verified path, observed digest, and the declared producer reference and full name; absent producer evidence is explicit as unknown. It does not establish execution, scientific validity, or approval.
 \code{get_info(ref, limit = 20, offset = 0)} inspects exact recorded sources
 and immediate outputs. These queries do not check file availability.
 \code{export_named_output(ref, destination_dir)} optionally verifies and copies

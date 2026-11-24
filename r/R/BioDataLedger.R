@@ -2156,6 +2156,8 @@ ProjectBundle <- local({
     self$find_outputs <- function(topic = NULL, question = NULL, query = NULL, kind = NULL, document_id = NULL,
                                   limit = 20L, offset = 0L, historical = FALSE)
       .find_outputs(state, topic, question, query, kind, document_id, limit, offset, historical)
+    self$resolve_named_output <- function(topic, description)
+      .resolve_named_output(state, resolve_data, topic, description)
     self$get_info <- function(ref, limit = 20L, offset = 0L) .get_info(state, result_graph, ref, limit, offset)
     self$export_named_output <- function(ref, destination_dir) .export_named_output(root, state, ref, destination_dir)
     self$preview_export <- function(mode, include = list(), exclude = NULL, redact = NULL) .preview_export(root, state, dirty, mode, include, exclude, redact)
