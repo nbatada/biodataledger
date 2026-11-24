@@ -10,8 +10,15 @@ missing historical provenance or computes an embedding.
 
 ## Register an existing result
 
-Python: `p.register_result(source, analysis_ref, ref=None, embedding=None, copy=False, hash=False)`.
-R: `p$register_result(source, analysis_ref, ref=NULL, embedding=NULL, copy=FALSE, hash=FALSE)`.
+Python: `p.register_result(source, analysis_ref, ref=None, embedding=None, copy=False, hash=False, observation_unit=...)`.
+R: `p$register_result(source, analysis_ref, ref=NULL, embedding=NULL, copy=FALSE, hash=FALSE, observation_unit=NULL)`.
+
+Supply an optional `observation_unit` such as `"cell"` or `"donor by tissue"`
+when the row meaning is known. Omitting it reuses the recorded unit only
+when the source is an exact DATA revision with a unit. A path alone leaves
+it unknown. Explicit `None` or `NULL` clears the unit on the new result.
+The figure must reference the returned DATA revision as a rendering input.
+
 
 `source` is a local existing file path or an exact DATA ref (including local
 `DATA-003@1` shorthand). `analysis_ref` is an explicit exact ANA ref or null when

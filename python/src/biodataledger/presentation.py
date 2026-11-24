@@ -457,12 +457,19 @@ def _figure_info(project, rec, owner, limit, offset):
     candidates["items"] = [code({"record": project._ref(owner), "index": i, "sha256": owner["code"][i]["sha256"],
                                 "registered_ref": None}) for i in candidates["items"]]
     rendering = descriptor.get("rendering_inputs")
+    rendered = _record_page(project, rendering, limit, offset)
+    for item in rendered["items"]:
+        data = project._record(item["ref"], "data")
+        observation_unit = (data.get("scope") or {}).get("observation_unit")
+        observation_unit, clipped = _clip(observation_unit, 192)
+        item.update(observation_unit=observation_unit, observation_unit_clipped=clipped,
+                    observation_unit_status="recorded" if observation_unit is not None else "unknown")
     return deepcopy({
         "plotting_code": {"status": "declared" if selection is not None else "unknown", "source_status": source_status,
                           "generating_code": code(selection) if selection is not None else None, "candidates": candidates},
         "rendering_inputs": {"status": "recorded" if rendering is not None else "unknown",
                              "relationship": descriptor.get("relationship", "unknown"),
-                             **_record_page(project, rendering, limit, offset)},
+                             **rendered},
     })
 
 

@@ -1934,9 +1934,10 @@ class ProjectBundle:
                 owner.unlink()
             lock.rmdir()
 
-    def register_result(self, source, analysis_ref, ref=None, embedding=None, copy=False, hash=False):
+    def register_result(self, source, analysis_ref, ref=None, embedding=None, copy=False, hash=False,
+                        observation_unit=_DEFAULT):
         from .results import register_result
-        return register_result(self, source, analysis_ref, ref, embedding, copy, hash)
+        return register_result(self, source, analysis_ref, ref, embedding, copy, hash, observation_unit)
 
     def check_result(self, ref):
         from .results import check_result

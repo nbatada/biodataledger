@@ -2051,7 +2051,8 @@ ProjectBundle <- local({
       }
       result
     }
-    register_result <- function(source, analysis_ref, ref = NULL, embedding = NULL, copy = FALSE, hash = FALSE) {
+    register_result <- function(source, analysis_ref, ref = NULL, embedding = NULL, copy = FALSE, hash = FALSE, observation_unit = NULL) {
+      observation_unit_supplied <- !missing(observation_unit)
       if (!is.logical(copy) || length(copy)!=1L || is.na(copy) || !is.logical(hash) || length(hash)!=1L || is.na(hash)) .fail('Invalid copy/hash')
       producer <- .result_ref(state,analysis_ref,'analysis')
       info <- .result_embedding(state,embedding)
@@ -2100,7 +2101,10 @@ ProjectBundle <- local({
         rec$revision <- state$records[[get(rec$id,attr(state,'record_index')$latest)]]$revision+1L
         rec$created_at <- .now();rec$locator <- target;rec$sha256 <- digest;rec$size <- size;rec$details <- details
       }
-      rec$scope <- .normalize_scope(.obj(transformation_ref=producer))
+      scope <- .obj(transformation_ref=producer)
+      if (observation_unit_supplied) scope$observation_unit <- observation_unit
+      else if (!is.null(source_ref) && !is.null(source_rec$scope$observation_unit)) scope$observation_unit <- source_rec$scope$observation_unit
+      rec$scope <- .normalize_scope(scope)
       rec['design'] <- list(if (is.null(producer)) NULL else .record(state,producer)$design)
       version <- if (state$schema_version %in% c('0.3.0','0.4.0')) state$schema_version else '0.3.0'
       if (!.result_valid(state,rec)) .fail('Invalid result declaration')

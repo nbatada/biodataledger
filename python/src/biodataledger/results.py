@@ -11,7 +11,7 @@ import re
 import shutil
 import tempfile
 
-from .core import (BundleError, canonical, digest_bytes, fingerprint, now, require,
+from .core import (BundleError, _DEFAULT, canonical, digest_bytes, fingerprint, now, require,
                    validate_locator)
 from .scope import normalize_scope
 
@@ -129,7 +129,8 @@ def guard_update(rec, changes):
         require(KEY not in incoming, 'use register_result to declare a result')
 
 
-def register_result(project, source, analysis_ref, ref=None, embedding=None, copy=False, hash=False):
+def register_result(project, source, analysis_ref, ref=None, embedding=None, copy=False, hash=False,
+                    observation_unit=_DEFAULT):
     require(type(copy) is bool and type(hash) is bool, 'copy/hash must be boolean')
     producer = project._record(analysis_ref, 'analysis') if analysis_ref is not None else None
     original = project._record(ref, 'data') if ref is not None else None
@@ -173,9 +174,16 @@ def register_result(project, source, analysis_ref, ref=None, embedding=None, cop
             rec['details'].pop(PRESENTATION_KEY, None)
             rec['revision'] = project._latest_index[rec['id']]['revision'] + 1
             rec['created_at'] = now()
+        scope = {'transformation_ref': project._ref(producer) if producer else None}
+        if observation_unit is not _DEFAULT:
+            scope['observation_unit'] = observation_unit
+        elif source_rec is not None:
+            inherited = (source_rec.get('scope') or {}).get('observation_unit')
+            if inherited is not None:
+                scope['observation_unit'] = inherited
         rec.update(locator=project._locator(dest) if copy else locator, role='derived_result',
                    sha256=captured, size=size, design=deepcopy(producer.get('design')) if producer else None,
-                   scope=normalize_scope({'transformation_ref': project._ref(producer) if producer else None}, require))
+                   scope=normalize_scope(scope, require))
         rec['details']['membership'] = member
         rec['details'][KEY] = {'version': VERSION,
             'artifact_source_ref': project._ref(source_rec) if source_rec else None,

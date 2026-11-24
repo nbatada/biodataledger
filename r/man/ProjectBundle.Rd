@@ -80,4 +80,11 @@ See installed CHRONOLOGY_V1.md for bounds, exact refs and cursor behavior.
 \code{register_helper} records a reusable helper as a typed DEC revision. Source helpers pin one to 20 explicit source files and digests; package helpers pin package, version and function without source bytes. \code{find_helpers(query, sources = list(...))} searches the current ledger plus only explicitly named saved project registries, reports per-source coverage, and never executes or imports helpers. \code{register_helper_from(candidate)} validates the selected saved registry token and stages one local helper pin with declared \code{helper_origin} provenance; it never saves, merges or changes the source project. \code{get_helper(ref, verify = "none")} never executes code; \code{verify = "sha256"} checks current source bytes, \code{verify = "snapshot"} checks retained saved snapshots and returns their paths, and \code{verify = "identity"} checks an R package's loaded namespace or selected installed DESCRIPTION. \code{register_analysis(..., helper_refs = list(...))} preserves exact historical helper revisions as declared use. Generic updates may only change a typed helper's lifecycle status.
 }
 
+\section{Plotting table row units}{
+Use \code{register_result(..., observation_unit = "cell")} to record a known row unit.
+For a figure, \code{get_info(figure_ref)$rendering_inputs$items} lists the table
+name, exact DATA reference and recorded unit for each rendering input. Missing units
+are reported as unknown. See the installed RESULTS_V1.md and OUTPUT_DISCOVERY_V1.md.
+}
+
 \seealso{\code{\link{continuous_metadata}} for versioned sample-to-analysis metadata tables and checks.}

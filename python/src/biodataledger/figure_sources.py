@@ -71,10 +71,13 @@ def describe(project, rec, check_files, require, safe_relative):
     def data_view(ref):
         data = project._record(ref, 'data')
         path = project._resolve(data['locator'])
+        observation_unit = (data.get('scope') or {}).get('observation_unit')
         return {'ref': copy.deepcopy(ref), 'path': str(path) if path is not None else None,
                 'available': bool(path is not None and path.is_file()) if check_files else None,
                 'availability_checked': check_files, 'parent': copy.deepcopy(data['details'].get('parent')),
-                'transformation_ref': copy.deepcopy((data.get('scope') or {}).get('transformation_ref'))}
+                'transformation_ref': copy.deepcopy((data.get('scope') or {}).get('transformation_ref')),
+                'name': data['name'], 'observation_unit': observation_unit,
+                'observation_unit_status': 'recorded' if observation_unit is not None else 'unknown'}
     out['rendering_details'] = [data_view(ref) for ref in out['rendering_inputs'] or []]
     out['dependency_details'] = [dict(data_view(x['ref']), relative_path=x['path']) for x in out['dependencies'] or []]
     def code_view(selector):
@@ -147,6 +150,9 @@ def compact(view, canonical):
     for value in sources['rendering_details'][:3]:
         rendering_details.append({'ref': ref(value['ref'], 'rendering_inputs'), 'parent': ref(value['parent'], 'parent'),
                                   'transformation_ref': ref(value['transformation_ref'], 'transformation_ref'),
+                                  'name': text(value['name'], 'rendering_name', 128),
+                                  'observation_unit': text(value['observation_unit'], 'rendering_observation_unit', 80),
+                                  'observation_unit_status': value['observation_unit_status'],
                                   'available': value['available'], 'integrity': 'not_checked'})
     dependencies = []
     for item in sources['dependency_details'][:3]:

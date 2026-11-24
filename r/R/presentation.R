@@ -391,12 +391,19 @@
   candidates$items <- .arr(lapply(candidates$items, function(i)
     code(.obj(record = .make_ref(state, owner), index = i - 1L, sha256 = owner$code[[i]]$sha256, registered_ref = NULL))))
   rendering <- descriptor$rendering_inputs
+  rendered <- .presentation_record_page(state, rendering, limit, offset)
+  rendered$items <- .arr(lapply(rendered$items, function(item) {
+    data <- .record(state, item$ref); observation_unit <- data$scope$observation_unit
+    clipped <- .related_clip(observation_unit, 192L)
+    c(item, .obj(observation_unit=clipped$value,observation_unit_clipped=clipped$clipped,
+                 observation_unit_status=if(is.null(clipped$value)) 'unknown' else 'recorded'))
+  }))
   .copy(.obj(
     plotting_code = .obj(status = if (is.null(selection)) "unknown" else "declared", source_status = source_status,
                          generating_code = if (is.null(selection)) NULL else code(selection), candidates = candidates),
     rendering_inputs = c(.obj(status = if (is.null(rendering)) "unknown" else "recorded",
                               relationship = if (is.null(descriptor)) "unknown" else descriptor$relationship),
-                         .presentation_record_page(state, rendering, limit, offset))))
+                         rendered)))
 }
 .presentation_detail <- function(value) {
   if (is.null(value)) return(list(value = NULL, status = "unknown"))

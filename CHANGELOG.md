@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added optional retained-result `observation_unit` declarations and exposed each
+  figure rendering DATA table's exact ref, name, and recorded unit or unknown in
+  normal, compact, and information views.
+
 - Added read-only `inspect_handoff(input_ref, output_ref)` in Python and R for
   exact restart-handoff facts, independent file verification, declared producer
   linkage, and exact bound execution-receipt evidence.

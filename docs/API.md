@@ -502,11 +502,11 @@ Copy one already saved local figure into a new managed output location, verify t
 ### register_result
 
 ```text
-Python  p.register_result(source, analysis_ref, ref=None, embedding=None, copy=False, hash=False)
-R       p$register_result(source, analysis_ref, ref = NULL, embedding = NULL, copy = FALSE, hash = FALSE)
+Python  p.register_result(source, analysis_ref, ref=None, embedding=None, copy=False, hash=False, observation_unit=<omitted>)
+R       p$register_result(source, analysis_ref, ref = NULL, embedding = NULL, copy = FALSE, hash = FALSE, observation_unit = NULL)
 ```
 
-Stage a typed result as DATA with role `derived_result`. `source` is an existing local regular file or exact active DATA ref. Supply the exact producer ANA as `analysis_ref`, or explicit null if unknown. With `ref`, revise an existing typed result. By default the new revision references the file and keeps a supplied DATA baseline. `hash` requests a digest check/capture, and `copy` also verifies and writes a managed file before registry save. Optional `embedding` describes CSV coordinate columns or a native Seurat/AnnData selector, with exact membership authority when known. Invalid descriptors, missing files or baseline conflicts during hashing reject. Example `p.register_result("counts.csv", analysis_ref, hash=True)` or `p$register_result("counts.csv", analysis_ref, hash=TRUE)`. See [the result contract](api/RESULTS_V1.md#register-an-existing-result).
+Stage a typed result as DATA with role `derived_result`. `source` is an existing local regular file or exact active DATA ref. Supply the exact producer ANA as `analysis_ref`, or explicit null if unknown. With `ref`, revise an existing typed result. By default the new revision references the file and keeps a supplied DATA baseline. `hash` requests a digest check/capture, and `copy` also verifies and writes a managed file before registry save. Optional `observation_unit` records the unit supplied for the retained result. If omitted, it is inherited only from an exact DATA `source` that already records a unit; a path source or a different source does not carry a prior revision's unit forward. Other source scope fields are not inherited; the result retains its exact transformation reference. Optional `embedding` describes CSV coordinate columns or a native Seurat/AnnData selector, with exact membership authority when known. Invalid descriptors, missing files or baseline conflicts during hashing reject. Figure rendering views show the exact rendering DATA ref, table name, and recorded unit or explicit unknown; this is metadata, not a biological validation. Example `p.register_result("counts.csv", analysis_ref, hash=True, observation_unit="sample")` or `p$register_result("counts.csv", analysis_ref, hash=TRUE, observation_unit="sample")`. See [the result contract](api/RESULTS_V1.md#register-an-existing-result).
 
 ### update_record
 

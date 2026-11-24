@@ -230,7 +230,11 @@ parent is separate. FIG producer means its exact linked analysis. ANA output
 edges include exact results and linked figures, including historical revisions.
 
 For a FIG, `rendering_inputs` separately pages the exact DATA refs named in
-`figure_sources`. `plotting_code.generating_code` shows the selected code owner
+`figure_sources`. Each item includes the recorded table name and its row unit
+(`observation_unit`), with status `recorded` or `unknown`. A missing unit is
+null. Paged names and units are bounded to 192 UTF-8 bytes with separate
+clipping flags. Use the exact DATA ref to read the full scope.
+`plotting_code.generating_code` shows the selected code owner
 ref, zero-based code index, recorded locator, project-relative snapshot path
 (when recorded) and digest. `plotting_code.candidates` pages the code entries of
 the linked analysis or standalone figure. The same offset applies to these pages.

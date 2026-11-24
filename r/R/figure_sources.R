@@ -52,8 +52,10 @@
   for (key in c('rendering_inputs','generating_code','dependencies')) if (is.null(out[[key]])) out$missing <- c(out$missing,list(key))
   data_view <- function(ref) {
     data <- .record(state,ref); path <- .resolve(root,state,data$locator)
+    observation_unit <- data$scope$observation_unit
     .obj(ref=.copy(ref),path=path,available=if(check_files) !is.null(path) && file.exists(path) && !dir.exists(path) else NULL,
-         availability_checked=check_files,parent=.copy(data$details$parent),transformation_ref=.copy(data$scope$transformation_ref))
+         availability_checked=check_files,parent=.copy(data$details$parent),transformation_ref=.copy(data$scope$transformation_ref),
+         name=data$name,observation_unit=observation_unit,observation_unit_status=if(is.null(observation_unit)) 'unknown' else 'recorded')
   }
   out$rendering_details <- .arr(lapply(out$rendering_inputs,data_view))
   out$dependency_details <- .arr(lapply(out$dependencies,function(x) {v<-data_view(x$ref);v$relative_path<-x$path;v}))
@@ -113,7 +115,7 @@
                          x$selector$index==selected$index && identical(x$selector$sha256,selected$sha256)),sources$code_candidates)
   candidates <- lapply(utils::head(alternatives,3L),short_code)
   truncated$code_candidates <- length(alternatives)-length(candidates)
-  rendering <- lapply(utils::head(sources$rendering_details,3L),function(x) .obj(ref=ref(x$ref,'rendering_inputs'),parent=ref(x$parent,'parent'),transformation_ref=ref(x$transformation_ref,'transformation_ref'),available=x$available,integrity='not_checked'))
+  rendering <- lapply(utils::head(sources$rendering_details,3L),function(x) .obj(ref=ref(x$ref,'rendering_inputs'),parent=ref(x$parent,'parent'),transformation_ref=ref(x$transformation_ref,'transformation_ref'),name=text(x$name,'rendering_name',128L),observation_unit=text(x$observation_unit,'rendering_observation_unit',80L),observation_unit_status=x$observation_unit_status,available=x$available,integrity='not_checked'))
   entry_point <- view$details$entry_point
   if (!.design_text(entry_point)) entry_point <- NULL
   report <- .obj(asset_id=text(view$asset_id,'asset_id'),entry_point=text(entry_point,'entry_point'),ref=ref(view$ref,'ref'),path=text(view$path,'path'),available=view$available,availability_checked=view$availability_checked,integrity='not_checked',analysis=ref(view$analysis,'analysis'),

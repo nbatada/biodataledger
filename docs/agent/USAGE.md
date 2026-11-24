@@ -109,6 +109,12 @@ exact receipt can describe its recorded execution status.
 
 ## Keep figure discovery small
 
+When retaining a plotting table, record its supplied observation unit only when
+known: `p.register_result(table_path, analysis_ref, hash=True,
+observation_unit="sample")`. Omit it when unknown. A figure's rendering details
+show the exact DATA ref, table name, and recorded unit or explicit unknown; they do
+not establish the biological unit independently.
+
 Use `p.find_figures(query="QC", limit=5)` in Python or
 `p$find_figures(query="QC", limit=5L)` in R to search figure and linked analysis
 text without dumping every match. Inspect `matched`, `omitted` and `truncated`;
