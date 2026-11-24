@@ -69,6 +69,33 @@ a package-provided R server, kernel manager, or command bridge. When that route
 is unavailable, use a bounded whole-analysis Rscript batch, not one Rscript per
 prompt.
 
+## Retrieve one named result table
+
+When the ticket is a recorded primary topic and the table has a recorded
+description, use the loaded Python project to answer in one tool call.
+Replace the two labels with those used by the project.
+
+```python
+topic, table = "ticket-018", "shared-higher"
+page = p.find_outputs(topic=topic, query=table, kind="DATA")
+if page["truncated"]:
+    raise ValueError("Incomplete search. Continue with next_offset before selecting.")
+matches = [item for item in page["items"]
+           if item["record_status"] == "active"
+           and item["presentation"]["primary_topic"] == topic
+           and item["presentation"]["description"] == table]
+if len(matches) != 1:
+    raise ValueError(f"Found {len(matches)} exact active matches. Check the ticket and table labels.")
+ref = matches[0]["ref"]
+data = p.resolve_data(ref=ref, verify="sha256")
+producer = p.get_info(ref)["producer"]
+print(ref, data.path, data.verification["observed_sha256"], producer)
+```
+
+The printed producer is the recorded analysis link. An absent link leaves
+the producer unknown. If the output was never tagged, start with the exact
+analysis ref when available and inspect its immediate outputs with `get_info`.
+
 ## Keep figure discovery small
 
 Use `p.find_figures(query="QC", limit=5)` in Python or
