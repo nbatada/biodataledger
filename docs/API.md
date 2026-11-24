@@ -301,6 +301,18 @@ R       p$resolve_named_output(topic, description)
 
 Resolve one active latest DATA record whose recorded `primary_topic` and `description` both match exactly, then verify only that selected file against its registered SHA-256. It uses one loaded-metadata pass over latest DATA records rather than a paged fuzzy search. It rejects `NO_MATCH`, `AMBIGUOUS`, or a missing/changed digest; it never substitutes a similarly named output. The result contains the exact `ref`, verified `path`, `observed_sha256`, and the declared producer's exact `producer_ref` and full `producer_name`; absent producer evidence is explicit as null fields and `producer_status="unknown"`. This establishes file identity only, not execution, scientific validity, or approval.
 
+### inspect_handoff
+
+```text
+Python  p.inspect_handoff(input_ref, output_ref)
+R       p$inspect_handoff(input_ref, output_ref)
+```
+
+Inspect two caller-selected exact DATA revisions for a restart handoff. It returns the full recorded project `next_task`, loaded registry revision and dirty state, then verifies each selected file independently. A failed verification remains an explicit per-item error; it does not make the other item succeed, recover files, or select alternatives. The output section reports only its declared producer and whether the selected input is listed among that producer's declared inputs. `execution_evidence` is limited to a validated terminal receipt that binds the exact producer run and exact registered output; declared linkage does not prove input consumption, output production, scientific validity, or approval.
+
+For imported projects, receipt outcomes carry `untrusted_imported_claim`.
+Preserve that qualifier when reporting a recorded start or terminal outcome.
+
 ### recent_figures
 
 ```text

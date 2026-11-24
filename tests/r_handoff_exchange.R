@@ -1,0 +1,5 @@
+args <- commandArgs(trailingOnly = TRUE)
+library(BioDataLedger)
+request <- jsonlite::fromJSON(args[[2]], simplifyVector = FALSE)
+project <- ProjectBundle$open(args[[1]])
+cat(jsonlite::toJSON(project$inspect_handoff(request$input_ref, request$output_ref), auto_unbox = TRUE, null = 'null'))

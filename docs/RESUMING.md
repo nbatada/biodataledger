@@ -4,6 +4,30 @@ BioDataLedger resumes its saved registry. It does not reconstruct an interrupted
 native analysis, restore an unsaved Seurat/AnnData object, or decide whether a
 partly completed analysis is valid.
 
+## Inspect a known input and output
+
+With a client that provides `inspect_handoff`, open the saved project once.
+Pass the exact DATA references from the handoff. From a designated live R
+session, use its existing project handle.
+
+```python
+report = p.inspect_handoff(input_ref, output_ref)
+```
+
+```r
+report <- p$inspect_handoff(input_ref, output_ref)
+```
+
+Read the verification status of each file before using it. A partial output
+can still match its registered bytes after a failed run. Check
+`execution_evidence.status` for the outcome recorded for that output and
+`input_linkage.status` for the selected input's declared relationship.
+The next task belongs to the project. Confirm that it applies to the ticket
+being resumed. Earlier clients can use the procedure below.
+
+For imported projects, receipt outcomes carry `untrusted_imported_claim`.
+Preserve that qualifier when reporting a recorded start or terminal outcome.
+
 ## Short procedure
 
 1. If the original R or Python kernel still runs, keep its live handles and

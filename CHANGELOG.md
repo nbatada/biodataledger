@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added read-only `inspect_handoff(input_ref, output_ref)` in Python and R for
+  exact restart-handoff facts, independent file verification, declared producer
+  linkage, and exact bound execution-receipt evidence.
+
 - Added native read-only `resolve_named_output(topic, description)` to retrieve one
   exact active latest tagged DATA output, verify its registered bytes, and return
   its exact declared producer without implying execution or scientific approval.

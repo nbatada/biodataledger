@@ -93,6 +93,20 @@ unchanged loaded handle, retain only active exact primary-topic/description
 matches, require exactly one, then call `resolve_data(ref=..., verify="sha256")`
 and `get_info(ref)` for the producer. Never select from a truncated page.
 
+## Inspect a restart handoff
+
+When both exact DATA refs are already known, inspect the handoff without opening
+objects, recovering a session, or running code:
+
+```python
+handoff = p.inspect_handoff(input_ref, output_ref)
+print(handoff["next_task"], handoff["input"], handoff["output"], handoff["execution_evidence"])
+```
+
+Treat the two file-verification results independently. A declared producer input
+link is not evidence that the run consumed the selected input; only the returned
+exact receipt can describe its recorded execution status.
+
 ## Keep figure discovery small
 
 Use `p.find_figures(query="QC", limit=5)` in Python or

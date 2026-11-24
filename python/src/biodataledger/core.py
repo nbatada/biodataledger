@@ -1996,6 +1996,11 @@ class ProjectBundle:
         from .presentation import resolve_named_output
         return resolve_named_output(self, topic, description)
 
+    def inspect_handoff(self, input_ref, output_ref):
+        """Verify two exact DATA records and report recorded handoff evidence."""
+        from .handoff import inspect_handoff
+        return inspect_handoff(self, input_ref, output_ref)
+
     def get_info(self, ref, limit=20, offset=0):
         """Inspect exact recorded sources and immediate outputs without file checks."""
         from .presentation import get_info
