@@ -1949,7 +1949,11 @@ class ProjectBundle:
                 raise BundleError("compact status exceeds its byte budget")
         return result
 
-    def save(self):
+    def save(self, *, next_task=None, refs=None):
+        """Commit pending edits, optionally staging a task with exact local citations."""
+        require(next_task is not None or refs is None, "refs require next_task")
+        if next_task is not None:
+            self.set_next_task(next_task, refs)
         if not self._dirty:
             return {"state_revision": self._loaded_revision, "transaction": self.state["last_transaction"]}
         require(sys.platform != "win32", "Windows writes not qualified; use a tested local macOS runtime")
@@ -2104,10 +2108,13 @@ class ProjectBundle:
         from .chronology import timeline_summary
         return timeline_summary(self.timeline(view, order, limit, cursor))
 
-    def save_and_confirm(self):
+    def save_and_confirm(self, *, next_task=None, refs=None):
         """Commit all pending edits; a clean call reports no_changes, not freshness."""
         previous = self._loaded_revision
-        result = self.save()
+        if next_task is None and refs is None:
+            result = self.save()
+        else:
+            result = self.save(next_task=next_task, refs=refs)
         written = result["state_revision"] != previous
         return {"status": "persisted" if written else "no_changes",
                 "scope": "all_pending_changes",

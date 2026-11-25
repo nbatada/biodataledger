@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Save the agreed next task and its exact refs with the normal R or Python save.
+  Run `bdl-resume` from the project directory to retrieve the saved handoff.
+
 - Added native R and Python `set_next_task` and `resume` methods for saving an
   agreed task with exact record references and reading it in a fresh session.
 

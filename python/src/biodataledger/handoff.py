@@ -1,7 +1,22 @@
-"""Read-only inspection of two exact retained DATA records."""
+"""Read-only inspection of retained project handoffs."""
+import argparse
 from copy import deepcopy
+import json
 
-from .core import BundleError, require
+from .core import BundleError, ProjectBundle, require
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Read the saved BioDataLedger next task as JSON.")
+    parser.add_argument("project_dir", metavar="PROJECT_DIR", nargs="?", default=".",
+                        help="project directory (default: current directory)")
+    args = parser.parse_args(argv)
+    try:
+        report = ProjectBundle.open(args.project_dir).resume()
+    except (ValueError, OSError, RuntimeError) as error:
+        parser.exit(1, f"bdl-resume: {error}\n")
+    print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+    return 0
 
 
 def _reject_unversioned(value):

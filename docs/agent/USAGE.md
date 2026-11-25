@@ -1,10 +1,9 @@
 # Using BioDataLedger with an agent
 
-When asked where the project left off, follow its instructions and call
-`ProjectBundle.open(project_dir).resume()` in Python or
-`ProjectBundle$open(project_dir)$resume()` in R. In a designated live session,
-use its existing project handle. Report the saved next task. Consult the study
-plan named by the project when the wider scientific rationale matters.
+When asked where the project left off, run `bdl-resume` in the project root
+(or `bdl-resume "/path/to/project"`). In a designated live session, reuse the
+existing handle with `p.resume()` or `p$resume()`. Report the saved task and
+follow the project instructions for its wider scientific rationale.
 [Save and resume an agreed task, including options for earlier clients](../RESUMING.md).
 
 ## Trace a figure's plotting table

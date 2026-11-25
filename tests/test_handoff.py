@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sysconfig
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -135,6 +136,10 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def cli_resume(self, *args):
+        launcher = Path(sysconfig.get_path('scripts')) / ('bdl-resume.exe' if os.name == 'nt' else 'bdl-resume')
+        return subprocess.run([str(launcher), *args], cwd=self.root, capture_output=True, text=True, timeout=10)
+
     def test_saved_exact_local_reference_is_read_only_and_matches_r(self):
         payload = self.root / "input.csv"
         payload.write_text("value\n1\n")
@@ -142,9 +147,8 @@ class ResumeTests(unittest.TestCase):
         latest = self.project.update_record(original, {"name": "revised"}, "synthetic correction")
         self.project.set_context({"purpose": "Inspect retained results " + "é" * 200})
         text = "Inspect the earlier revision " + "é" * 200
-        self.project.set_next_task(text, [original])
         self.assertTrue(self.project.resume()["unsaved"])
-        self.project.save()
+        self.project.save(next_task=text, refs=[original])
         payload.unlink()
         registry = self.root / ".nb_project_bundle" / "project.json"
         before = registry.read_bytes()
@@ -161,7 +165,32 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(latest["revision"], 2)
         self.assertFalse(report["unsaved"])
         self.assertEqual(self.r_resume(), report)
+        command = self.cli_resume(str(self.root))
+        self.assertEqual(command.returncode, 0, command.stderr)
+        self.assertEqual(command.stderr, '')
+        self.assertEqual(command.stdout.count('\n'), 1)
+        self.assertEqual(json.loads(command.stdout), report)
         self.assertEqual(registry.read_bytes(), before)
+
+    def test_cli_uses_cwd_and_reports_missing_or_malformed_registry(self):
+        command = self.cli_resume()
+        self.assertEqual(command.returncode, 0, command.stderr)
+        self.assertEqual(json.loads(command.stdout), self.project.resume())
+        missing = self.cli_resume('missing-project')
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertEqual(missing.stdout, '')
+        self.assertIn('project registry missing', missing.stderr)
+        (self.root / '.nb_project_bundle' / 'project.json').write_text('{')
+        malformed = self.cli_resume()
+        self.assertNotEqual(malformed.returncode, 0)
+        self.assertEqual(malformed.stdout, '')
+        self.assertIn('malformed JSON', malformed.stderr)
+        (self.root / '.nb_project_bundle' / 'project.json').write_text('{"state_revision":' + '1' * 5000 + '}')
+        oversized = self.cli_resume()
+        self.assertNotEqual(oversized.returncode, 0)
+        self.assertEqual(oversized.stdout, '')
+        self.assertTrue(oversized.stderr.startswith('bdl-resume:'))
+        self.assertNotIn('Traceback', oversized.stderr)
 
     def test_missing_legacy_malformed_and_bounded_citations(self):
         for task, task_status, citations_status in [

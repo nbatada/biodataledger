@@ -1380,7 +1380,9 @@ ProjectBundle <- local({
       if (nchar(.json(report), type = "bytes") > 4096L) .fail("compact figure report exceeds byte limit")
       report
     }
-    save <- function() {
+    save <- function(next_task = NULL, refs = NULL) {
+      if (is.null(next_task) && !is.null(refs)) .fail("refs require next_task")
+      if (!is.null(next_task)) set_next_task(next_task, refs)
       if (!dirty) return(.obj(state_revision = state$state_revision, transaction = state$last_transaction))
       if (!identical(Sys.info()[["sysname"]], "Darwin")) .fail("Writes currently require macOS")
       folder <- file.path(root, ".nb_project_bundle"); lock <- file.path(folder, "write.lock")
@@ -1409,9 +1411,9 @@ ProjectBundle <- local({
       serialization_state <<- list(records = proposed$records, history = proposed$history); serialization_cache <<- encoded$cache
       .obj(state_revision = state$state_revision, transaction = state$last_transaction)
     }
-    save_and_confirm <- function() {
+    save_and_confirm <- function(next_task = NULL, refs = NULL) {
       previous <- loaded_revision
-      result <- save()
+      result <- save(next_task = next_task, refs = refs)
       written <- result$state_revision != previous
       .obj(status = if (written) "persisted" else "no_changes",
            scope = "all_pending_changes", previous_committed_revision = previous,

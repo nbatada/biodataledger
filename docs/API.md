@@ -173,6 +173,9 @@ Load and validate the registry at `.nb_project_bundle/project.json` and build in
 
 ### resume
 
+From a terminal with the updated Python client installed, `bdl-resume [PROJECT_DIR]`
+prints this report as JSON. The default project directory is the working directory.
+
 ```text
 Python  p.resume()
 R       p$resume()
@@ -868,17 +871,19 @@ Read an exact plan or assessment with descriptor, metadata consistency, context,
 ### save
 
 ```text
-Python  p.save()
-R       p$save()
+Python  p.save(*, next_task=None, refs=None)
+R       p$save(next_task = NULL, refs = NULL)
 ```
+
+When supplied, `next_task` and optional exact `refs` use [set_next_task](#set_next_task) validation and join the existing pending batch. Supplying refs requires a task. With no arguments, the current task is preserved.
 
 Commit all staged registry changes and pending code snapshots. Returns `state_revision` and `transaction`. A dirty save acquires the writer lock and checks the full saved registry digest before publishing a new revision. A clean call returns the loaded revision and transaction without a freshness check. If a lock or stale-state error occurs, keep pending edits and any written files, then reconcile against a separately opened handle. Example `p.save()` or `p$save()`. Use the receipt below when reporting a durable write.
 
 ### save_and_confirm
 
 ```text
-Python  p.save_and_confirm()
-R       p$save_and_confirm()
+Python  p.save_and_confirm(*, next_task=None, refs=None)
+R       p$save_and_confirm(next_task = NULL, refs = NULL)
 ```
 
 Commit the same batch as [save](#save) and return `status`, `scope="all_pending_changes"`, `previous_committed_revision`, `committed_revision`, `transaction_id` and `registry_written`. Report a new durable registry write when `status="persisted"` and `registry_written` is true. `no_changes` means the handle was clean. A save error propagates. Example `p.save_and_confirm()` or `p$save_and_confirm()`.

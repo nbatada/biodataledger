@@ -6,8 +6,15 @@ In a new chat opened in the analysis project, ask:
 Load BioDataLedger from this project and tell me where we left off.
 ```
 
-With a client that provides `resume()`, the agent opens the project root once
-and reads the saved handoff. For an existing live analysis, reuse its project
+From the project directory, the agent can read the saved handoff in one command
+with the updated Python client installed:
+
+```sh
+bdl-resume
+```
+
+Pass a project path to run it from elsewhere. The command prints JSON using
+the same read-only lookup available in the native clients. For an existing live analysis, reuse its project
 handle. The handoff reports the recorded purpose, the agreed next task and the
 exact records cited for it. If the task is missing, ask the scientist what to
 do next. A request for a summary only calls for reading.
@@ -31,20 +38,20 @@ when nobody has recorded its broader purpose.
 
 ## Save one agreed next task
 
-When the scientist decides what comes next, the outgoing agent can stage that
-task using exact references already returned by the project. Here `figure_ref`
-is the saved figure revision to revise. Save at the normal project checkpoint
-after reviewing the pending edits.
+When the scientist decides what comes next, include the task in the ordinary
+save for the work already in progress. Here `figure_ref` is the exact reference
+returned for the saved figure. The result and task share one transaction.
 
 ```python
-p.set_next_task("Increase the axis labels. Keep the approved cohort and model.", refs=[figure_ref])
-p.save_and_confirm()
+p.save(next_task="Increase the axis labels. Keep the approved cohort and model.", refs=[figure_ref])
 ```
 
 ```r
-p$set_next_task("Increase the axis labels. Keep the approved cohort and model.", refs = list(figure_ref))
-p$save_and_confirm()
+p$save(next_task = "Increase the axis labels. Keep the approved cohort and model.", refs = list(figure_ref))
 ```
+
+Use `save_and_confirm` with the same arguments if you need a write receipt.
+An ordinary save without a new task preserves the recorded task.
 
 BDL formats the citations and later resolves them in this project. If a
 scientific decision has its own record, its exact ref can go in the same

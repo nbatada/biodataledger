@@ -26,7 +26,7 @@ class PersistenceTests(unittest.TestCase):
         f = self.p.register_figure('figure.svg', 'fixture', analysis=a)
         self.p.set_current(d, 'analysis', 'synthetic selection')
         before = json.loads(self.path.read_bytes())
-        receipt = self.p.save_and_confirm()
+        receipt = self.p.save_and_confirm(next_task='Review retained figure', refs=[f])
         after = json.loads(self.path.read_bytes())
         self.assertEqual(receipt, {
             'status': 'persisted', 'scope': 'all_pending_changes',
@@ -37,9 +37,15 @@ class PersistenceTests(unittest.TestCase):
         reopened = ProjectBundle.open(self.root)
         self.assertEqual(reopened.get_figure(f).analysis, a)
         self.assertEqual(reopened.get_data(purpose='analysis').ref, d)
+        task = reopened.resume()
+        self.assertEqual(task['next_task'], 'Review retained figure\nRefs: FIG-001@1')
+        self.assertEqual(task['citations'][0]['ref'], f)
+        context_events = [event for event in after['history'] if event['action'] == 'set_context']
+        self.assertEqual([event['transaction'] for event in context_events], [receipt['transaction_id']])
         raw = self.path.read_bytes()
         with patch('pathlib.Path.open', side_effect=AssertionError('clean receipt must not read/write')):
             clean = self.p.save_and_confirm()
+            self.assertEqual(self.p.save_and_confirm(next_task='Review retained figure', refs=[f]), clean)
         self.assertEqual(clean['status'], 'no_changes')
         self.assertFalse(clean['registry_written'])
         self.assertEqual(clean['previous_committed_revision'], clean['committed_revision'])
@@ -51,24 +57,37 @@ class PersistenceTests(unittest.TestCase):
         before = self.path.read_bytes()
         with patch('biodataledger.core.os.replace', side_effect=OSError('synthetic publication failure')):
             with self.assertRaises(OSError):
-                self.p.save_and_confirm()
+                self.p.save_and_confirm(next_task='Keep pending task', refs=[d])
         self.assertTrue(self.p.unsaved)
         self.assertEqual(self.p.get_data(ref=d).ref, d)
         self.assertEqual(self.path.read_bytes(), before)
         self.p.save_and_confirm()
-        other.set_context({'next_task': 'stale pending change'})
-        with self.assertRaises(BundleError):
-            other.save_and_confirm()
+        self.assertEqual(ProjectBundle.open(self.root).resume()['next_task'], 'Keep pending task\nRefs: DATA-001@1')
+        with self.assertRaisesRegex(BundleError, 'stale state'):
+            other.save_and_confirm(next_task='stale pending change')
         self.assertTrue(other.unsaved)
+        self.assertEqual(other.resume()['next_task'], 'stale pending change')
         # A clean old session is not refreshed or described as a fresh write.
         stale_clean = ProjectBundle.open(self.root)
         self.p.set_context({'next_task': 'newer committed state'})
         self.p.save_and_confirm()
         self.assertEqual(stale_clean.save_and_confirm()['status'], 'no_changes')
 
+    def test_invalid_task_fails_before_writing_pending_edits(self):
+        d = self.p.register_data('data.csv', 'input')
+        before = self.path.read_bytes()
+        for save in (self.p.save, self.p.save_and_confirm):
+            with self.assertRaisesRegex(BundleError, 'refs require next_task'):
+                save(refs=[d])
+            with self.assertRaisesRegex(BundleError, 'exact local reference'):
+                save(next_task='Inspect input', refs=['DATA-001'])
+            self.assertEqual(self.path.read_bytes(), before)
+            self.assertTrue(self.p.unsaved)
+            self.assertIsNone(self.p.resume()['next_task'])
+
     def test_normal_exit_and_fresh_native_recovery(self):
         script = Path(__file__).with_name('r_persistence_exchange.R')
-        python = """
+        python = r"""
 import json,sys
 from biodataledger import ProjectBundle
 p=ProjectBundle.open(sys.argv[1])
@@ -79,7 +98,7 @@ if sys.argv[2]=='write':
  p.set_current(d,'analysis','synthetic')
  p.set_design('treatment',['Vehicle','Drug'])
  p.record_decision('Keep synthetic data','fixture',[d])
- if sys.argv[3]=='saved': print(json.dumps(p.save_and_confirm()))
+ if sys.argv[3]=='saved': print(json.dumps(p.save_and_confirm(next_task='Review retained result', refs=[d])))
 else:
  expected=sys.argv[3]=='saved'
  assert bool(p.find_figures())==expected
@@ -87,6 +106,7 @@ else:
  if expected:
   assert p.get_data(purpose='analysis').ref['id']=='DATA-001'
   assert p.get_analysis('ANA-001@1').name=='Synthetic'
+  assert p.resume()['next_task']=='Review retained result\nRefs: DATA-001@1'
  assert not p.status()['unsaved']
 """
         env = dict(os.environ)
