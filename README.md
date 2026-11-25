@@ -29,7 +29,7 @@ that figure's links even if a newer table has the same name.
 To install the Python client and optional ticket timer, run this in the terminal on the machine doing the analysis:
 
 ```bash
-python -m pip install "git+https://github.com/nbatada/biodataledger.git@f05c6e89d365d6f6092d6ce449c9f9dddfcd58d2#subdirectory=python"
+python -m pip install --force-reinstall --no-deps "git+https://github.com/nbatada/biodataledger.git@17859a3cd31742d1c2f6e09bb696e3b227b48934#subdirectory=python"
 ```
 
 At dispatch, start one log and pass its path to the implementer:
