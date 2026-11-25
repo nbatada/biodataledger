@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The ticket pilot can report dispatch-to-first-correct-answer time from an
+  existing log and a reviewer's selection of the first evidence-backed delivery.
+
+- Reduced repeated exact named-table lookup time in R and Python by checking
+  labels before validating a candidate's full presentation record. Each
+  successful lookup still verifies the selected file against its recorded SHA-256.
+- Added a portable figure lookup example for agents. It reports the exact
+  declared plotting table, verified bytes and recorded row unit.
+
 - Added optional retained-result `observation_unit` declarations and exposed each
   figure rendering DATA table's exact ref, name, and recorded unit or unknown in
   normal, compact, and information views.

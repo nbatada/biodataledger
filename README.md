@@ -1,6 +1,8 @@
 # BioDataLedger
 
-BioDataLedger helps you trace a saved figure back to its recorded data, code and parameters in R or Python. When you ask an agent to revise a figure, it can look up the original plotting function and reuse the saved result table. The record shows what was declared and which checks were performed.
+BioDataLedger gives a fresh R or Python session the evidence behind a saved result. Ask an agent “Which table did this figure use?” and it can follow the figure to the exact recorded table revision, check the file and report what each row represents when that was recorded. The same links survive a change of agent or a restart.
+
+[Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
 
 ## Install
 
@@ -15,7 +17,10 @@ Select the downloaded file when prompted. This assumes the R dependencies are in
 
 ## Try it
 
-[Follow the R or Python walkthrough](examples/README.md) to register a dataset, link a figure to its analysis, and retrieve the code and parameters after reopening the project.
+When you keep a result, register its input and analysis. For a figure, also record
+the table passed to the plotting code. Save once. A later session can then follow
+that figure's links even if a newer table has the same name.
+[Follow the R or Python walkthrough](examples/README.md).
 
 ## Start a ticket on your analysis machine
 

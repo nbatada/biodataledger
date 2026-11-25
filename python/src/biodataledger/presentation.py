@@ -417,6 +417,10 @@ def resolve_named_output(project, topic, description):
     for rec in project._latest_index.values():
         if rec["kind"] != "data" or rec["status"] != "active":
             continue
+        raw = rec["details"].get(KEY)
+        if (not isinstance(raw, dict) or raw.get("primary_topic") != topic
+                or raw.get("description") != description):
+            continue
         status, presentation = _read(rec)
         if status == "declared" and presentation["primary_topic"] == topic and presentation["description"] == description:
             matches.append(rec)

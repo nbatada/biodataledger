@@ -1,5 +1,47 @@
 # Using BioDataLedger with an agent
 
+## Trace a figure's plotting table
+
+From a checkout, run the [figure lookup example](../../examples/trace_figure.py)
+with the installed Python client. You can also copy that single script to the
+analysis machine. Include `--project-id UUID` when the ticket supplies the
+project ID. A successful answer includes both exact refs, the verified path and
+digest, and the recorded row unit (`null` when unknown).
+
+```sh
+python examples/trace_figure.py "/path/to/project" FIG-001@1
+```
+
+For an existing project, start with its root and the exact figure revision in the
+ticket. This Python example answers “Which table did this figure declare, what
+does a row represent, and do its bytes still match?” Replace the root and figure
+ref. Run the block in one process. If you already have the project open, reuse
+that handle and its initial status.
+
+```python
+from biodataledger import ProjectBundle
+
+p = ProjectBundle.open("/path/to/project")
+p.status()
+figure_ref = "FIG-001@1"
+inputs = p.get_info(figure_ref, limit=2)["rendering_inputs"]
+if inputs["relationship"] != "declared" or inputs["total"] != 1:
+    raise ValueError("Expected one declared plotting table. Inspect the rendering inputs.")
+table_ref = inputs["items"][0]["ref"]
+data = p.resolve_data(ref=table_ref, verify="sha256")
+print(figure_ref, inputs["relationship"], table_ref, data.path)
+print("Recorded row unit", (data.scope or {}).get("observation_unit") or "unknown")
+print("Verified SHA-256", data.verification["observed_sha256"])
+```
+
+The recorded row unit describes the table. A statistical replicate or the set of
+samples used in a model needs its own evidence. For several rendering inputs,
+page through `get_info` using `rendering_inputs["next_offset"]` and inspect the
+relevant exact refs. A verification failure identifies a gap to report.
+
+For other questions, [find a table by its ticket and label](#retrieve-one-named-result-table)
+or [resume from known input and output refs](#inspect-a-restart-handoff).
+
 For a scientist who has enabled the [ticket pilot](../TICKET_PILOT.md), record
 dispatch and delivery at the time they occur. Hand back the figure or visual
 difference first, followed by its exact result and source references, the
@@ -95,17 +137,27 @@ and `get_info(ref)` for the producer. Never select from a truncated page.
 
 ## Inspect a restart handoff
 
-When both exact DATA refs are already known, inspect the handoff without opening
-objects, recovering a session, or running code:
+When both exact DATA refs are known, use an installed client that provides
+`inspect_handoff`. In a loaded project, call
+`p.inspect_handoff(input_ref, output_ref)` on the existing handle. From a
+terminal, replace the project root and both refs on the last line.
 
-```python
-handoff = p.inspect_handoff(input_ref, output_ref)
-print(handoff["next_task"], handoff["input"], handoff["output"], handoff["execution_evidence"])
+```sh
+python -c '
+import json, sys
+from biodataledger import ProjectBundle
+p = ProjectBundle.open(sys.argv[1])
+p.status()
+print(json.dumps(p.inspect_handoff(sys.argv[2], sys.argv[3]), indent=2))
+' "/path/to/project" DATA-001@1 DATA-003@1
 ```
 
 Treat the two file-verification results independently. A declared producer input
 link is not evidence that the run consumed the selected input; only the returned
 exact receipt can describe its recorded execution status.
+If this method is unavailable in your install, use `resolve_data(ref=..., verify="sha256")`
+on each exact DATA ref. Report the execution outcome as unknown unless you can
+check a terminal receipt bound to the exact run and output.
 
 ## Keep figure discovery small
 

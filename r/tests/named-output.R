@@ -31,4 +31,7 @@ local({
   project$update_record(result, list(status = 'inactive'), 'Synthetic retirement')
   project$update_record(other, list(status = 'inactive'), 'Synthetic retirement')
   stopifnot(fails(project$resolve_named_output('ticket-018', 'shared-higher'), 'NO_MATCH'))
+  project$register_data('result.csv', 'saved', hash = TRUE,
+                        'biodataledger.presentation' = list(primary_topic = 'ticket-018', description = 'malformed-output'))
+  stopifnot(fails(project$resolve_named_output('ticket-018', 'malformed-output'), 'NO_MATCH'))
 })

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from biodataledger import BundleError, ProjectBundle
+from biodataledger.presentation import KEY
 
 
 class NamedOutputResolutionTests(unittest.TestCase):
@@ -73,6 +74,12 @@ class NamedOutputResolutionTests(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "DIGEST_MISMATCH"):
             self.project.resolve_named_output("ticket-018", "shared-higher")
         self.assertEqual(ref["id"], "DATA-002")
+
+    def test_malformed_matching_labels_do_not_bypass_descriptor_validation(self):
+        self.project.register_data("result.csv", "saved", hash=True,
+                                   **{KEY: {"primary_topic": "ticket-018", "description": "shared-higher"}})
+        with self.assertRaisesRegex(BundleError, "NO_MATCH"):
+            self.project.resolve_named_output("ticket-018", "shared-higher")
 
 
 if __name__ == "__main__":

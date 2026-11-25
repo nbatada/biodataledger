@@ -358,6 +358,8 @@
   latest <- attr(state, 'record_index')$latest
   matches <- Filter(function(rec) {
     if (!identical(rec$kind, 'data') || !identical(rec$status, 'active')) return(FALSE)
+    raw <- rec$details[[.presentation_key]]
+    if (!.is_obj(raw) || !identical(raw$primary_topic, topic) || !identical(raw$description, description)) return(FALSE)
     parsed <- .presentation_read(rec)
     identical(parsed$status, 'declared') && identical(parsed$descriptor$primary_topic, topic) &&
       identical(parsed$descriptor$description, description)

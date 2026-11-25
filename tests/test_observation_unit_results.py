@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -63,6 +64,43 @@ class ObservationUnitResultTests(unittest.TestCase):
         figure = self.figure(rerun_from_path)
         rendering = self.project.get_figure(figure).figure_sources["rendering_details"][0]
         self.assertEqual((rendering["observation_unit"], rendering["observation_unit_status"]), (None, "unknown"))
+
+    def test_figure_lookup_example_requires_exact_declared_verified_table(self):
+        table = self.project.register_result("table.csv", self.analysis, hash=True)
+        figure = self.figure(table)
+        multiple = self.project.register_figure("plot.svg", "plot", analysis=self.analysis,
+            figure_sources={"rendering_inputs": [self.source, table], "relationship": "declared"})
+        uncertain = self.project.register_figure("plot.svg", "plot", analysis=self.analysis,
+            figure_sources={"rendering_inputs": [table], "relationship": "unknown"})
+        self.project.register_result("table.csv", self.analysis, ref=table, hash=True, observation_unit="cell")
+        self.project.save()
+        registry = self.root / ".nb_project_bundle" / "project.json"
+        saved = registry.read_bytes()
+        script = Path(__file__).resolve().parents[1] / "examples" / "trace_figure.py"
+        command = [sys.executable, str(script), str(self.root)]
+        def run(*args):
+            return subprocess.run(command + list(args), capture_output=True, text=True, timeout=10)
+
+        exact = f"{figure['id']}@{figure['revision']}"
+        ok = run(exact, "--project-id", figure["project_id"])
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        answer = json.loads(ok.stdout)
+        self.assertEqual(answer["figure_ref"], figure)
+        self.assertEqual(answer["table_ref"], table)
+        self.assertIsNone(answer["recorded_row_unit"])
+        self.assertEqual(answer["observed_sha256"], self.project.get_data(ref=table).sha256)
+        self.assertNotEqual(run(figure["id"]).returncode, 0)
+        self.assertNotEqual(run(exact, "--project-id", "00000000-0000-4000-8000-000000000001").returncode, 0)
+        for other in [multiple, uncertain]:
+            refused = run(f"{other['id']}@{other['revision']}")
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("Expected one declared plotting table", refused.stderr)
+        (self.root / "table.csv").write_text("sample,value\nS1,9\n")
+        changed = run(exact)
+        self.assertNotEqual(changed.returncode, 0)
+        self.assertIn("DIGEST_MISMATCH", changed.stderr)
+        self.assertEqual(changed.stdout, "")
+        self.assertEqual(registry.read_bytes(), saved)
 
     def test_compact_clips_long_rendering_name_and_unit(self):
         result = self.project.register_result(self.source, self.analysis, hash=True, observation_unit="sample")

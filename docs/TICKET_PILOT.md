@@ -120,9 +120,35 @@ The pilot records milestones. Use the ordinary BDL figure lookup, rendering sour
 
 ## Compare two workflows
 
+For a project-information question, measure **time from dispatch to the first
+correct, evidence-backed answer**. Before dispatch, write down what would settle
+the question. For a figure, this might be the exact rendering table and its
+verified digest. For a restart, it might be the saved next action, both file
+checks and the receipt bound to the output. An evidence-backed “unknown” can
+satisfy a question when the required evidence is absent. Keep lookup and restart
+results separate.
+
+Log each answer with `deliver --evidence`. Have a reviewer check the answer
+against the agreed sources. Use `correct` for a missing check or a wrong answer
+and keep the original clock running. Count deliveries from one. If delivery
+two was the first to pass, save a scored summary with the reviewer's evidence
+reference. Choose a new output filename for each review.
+
+```sh
+bdl-pilot summary --path "$ticket" --first-correct-delivery 2 \
+  --review-evidence "review.md#checked-digest" > lookup-review.json
+```
+
+`time_to_first_correct_answer_seconds` measures dispatch to that delivery.
+Use `--first-correct-delivery none` with the review reference if none passed.
+The number stays unknown for an unresolved or unreviewed question. The score
+records the reviewer's judgment in the returned summary. The original log
+retains its delivery and acceptance history. In earlier installs, subtract the
+`start` timestamp from the earliest passing `deliver` in the summary's `events`.
+
 1. Give both arms the same model and effort, skill, plan, selected data and parameter requirements, plotting library, saved tables and validation checks. Record model/version and process mode with your evaluation notes. Arm A uses Git plus a manifest. Arm B adds the ledger. Run the pilot in both.
 2. Try a fresh-chat lookup starting from a figure, a cosmetic redraw, then a theme change affecting two related figures and leaving a third figure alone. Use matched project copies and alternate the order across repeated trials. Check the exact source and output, correct first delivery, unexpected reruns, wrapper use and unaffected output. Include one deliberate mismatch only in a separate synthetic control.
-3. Compare the time from dispatch to the **delivery ultimately accepted**, elapsed time to the decision, elapsed time to the correct source, corrections and active review time. Include rejected, open and unresolved tickets in the denominator with their status; averaging only successful tickets can reward incomplete work. If a preference changes after delivery, start another ticket. Do not infer human reading time from a timestamp gap.
+3. Compare lookup and resumption times using the evidence check above. For a redraw or other production ticket, also compare time to the delivery ultimately accepted, time to the decision, corrections and active review time. Include rejected, open and unresolved tickets in the denominator with their status. If a preference changes after delivery, start another ticket.
 4. Include the cost of retaining the inputs, code and results at the outset. Record one-time setup separately, as well as the number of revisions over which that setup pays off. Compare wall time while waiting for the agent separately from human active minutes and cloud bills. Use provider-reported tokens and cost if available. Mark missing metrics unknown.
 
 ### What to return

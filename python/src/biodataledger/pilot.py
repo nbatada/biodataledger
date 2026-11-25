@@ -269,11 +269,23 @@ def _totals(events, field):
     return total
 
 
-def summary(path):
+def summary(path, *, first_correct_delivery=None, review_evidence=None):
     ticket = _read(Path(path))
     events = ticket["events"]
     start_event = events[0]
     deliveries = [e for e in events if e["kind"] == "deliver"]
+    answer_review = None
+    correct_seconds = "unknown"
+    if first_correct_delivery is not None or review_evidence is not None:
+        if first_correct_delivery is None or not isinstance(review_evidence, str) or not review_evidence.strip():
+            raise ValueError("supply both first_correct_delivery and nonblank review_evidence")
+        if first_correct_delivery != "none":
+            number = str(first_correct_delivery)
+            if not number.isascii() or not number.isdecimal() or not 1 <= int(number) <= len(deliveries):
+                raise ValueError("first_correct_delivery must name a recorded delivery (1-based) or be 'none'")
+            first_correct_delivery = int(number)
+            correct_seconds = _seconds(start_event["at_utc"], deliveries[first_correct_delivery - 1]["at_utc"])
+        answer_review = {"first_correct_delivery": first_correct_delivery, "evidence": review_evidence}
     corrections = [e for e in events if e["kind"] == "correct"]
     lookup = next((e for e in events if e["kind"] == "locate"), None)
     accept_events = [e for e in events if e["kind"] == "accept"]
@@ -299,6 +311,7 @@ def summary(path):
                            bool(accepted and accepted_delivery is deliveries[0]) if accepted else "unknown"),
             "time_to_lookup_seconds": _seconds(start_event["at_utc"], lookup["at_utc"]) if lookup else "unknown",
             "lookup_evidence": lookup.get("evidence", []) if lookup else [],
+            "time_to_first_correct_answer_seconds": correct_seconds, "answer_review": answer_review,
             "time_to_first_delivery_seconds": _seconds(start_event["at_utc"], deliveries[0]["at_utc"]) if deliveries else "unknown",
             "time_to_accepted_delivery_seconds": _seconds(start_event["at_utc"], accepted_delivery["at_utc"]) if accepted_delivery else "unknown",
             "time_to_acceptance_seconds": _seconds(start_event["at_utc"], accepted["at_utc"]) if accepted else "unknown",
@@ -429,7 +442,11 @@ def parser():
     p.set_defaults(run=accept)
 
     p = commands.add_parser("summary", parents=[common])
-    p.set_defaults(run=lambda args: summary(args.path))
+    p.add_argument("--first-correct-delivery", metavar="N|none",
+                   help="earliest delivery that passed your evidence check, counting from 1, or none")
+    p.add_argument("--review-evidence", help="review note or reference supporting that judgment")
+    p.set_defaults(run=lambda args: summary(args.path, first_correct_delivery=args.first_correct_delivery,
+                                            review_evidence=args.review_evidence))
 
     p = commands.add_parser("measure", parents=[common])
     p.add_argument("--disk", action="append", default=[])

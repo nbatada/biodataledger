@@ -1,4 +1,6 @@
 import json
+import contextlib
+import io
 import os
 from pathlib import Path
 import sys
@@ -16,6 +18,33 @@ class PilotTests(unittest.TestCase):
 
     def cli(self, *args):
         self.assertEqual(pilot.main(args), 0)
+
+    def test_reviewer_scores_earliest_correct_delivery_without_changing_log(self):
+        stamps = [f"2026-11-25T10:00:{second:02d}Z" for second in [0, 5, 10, 25, 50]]
+        with patch.object(pilot, "_now", side_effect=stamps):
+            self.cli("start", "--path", str(self.path), "--ticket", "lookup")
+            self.cli("deliver", "--path", str(self.path), "--evidence", "answer-one")
+            self.cli("correct", "--path", str(self.path), "--reason", "missing digest")
+            self.cli("deliver", "--path", str(self.path), "--evidence", "answer-two")
+            self.cli("accept", "--path", str(self.path), "--decision", "accepted")
+        saved = self.path.read_bytes()
+        self.assertEqual(pilot.summary(self.path)["time_to_first_correct_answer_seconds"], "unknown")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.cli("summary", "--path", str(self.path), "--first-correct-delivery", "2",
+                     "--review-evidence", "review.md#digest")
+        score = json.loads(output.getvalue())
+        self.assertEqual(score["time_to_first_correct_answer_seconds"], 25)
+        self.assertEqual(score["time_to_first_delivery_seconds"], 5)
+        self.assertEqual(score["time_to_acceptance_seconds"], 50)
+        self.assertEqual(score["answer_review"], {"first_correct_delivery": 2, "evidence": "review.md#digest"})
+        unresolved = pilot.summary(self.path, first_correct_delivery="none", review_evidence="failed-check")
+        self.assertEqual(unresolved["time_to_first_correct_answer_seconds"], "unknown")
+        self.assertEqual(unresolved["answer_review"]["first_correct_delivery"], "none")
+        for number, evidence in [(3, "check"), (0, "check"), ("x", "check"), (1, " "), (None, "check")]:
+            with self.assertRaises(ValueError):
+                pilot.summary(self.path, first_correct_delivery=number, review_evidence=evidence)
+        self.assertEqual(self.path.read_bytes(), saved)
 
     def test_ticket_lifecycle_reports_first_pass_and_explicit_unknowns(self):
         self.cli("start", "--path", str(self.path), "--ticket", "BDL-1", "--usage", "tokens=12")
