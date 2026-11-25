@@ -1,5 +1,19 @@
 .obj <- function(...) { x <- list(...); if (!length(x)) names(x) <- character(); x }
 .arr <- function(x = list()) unname(as.list(x))
+.task_ref_limit <- 8L
+.task_ref_pattern <- "\\A(DATA|ANA|FIG|DEC|DES)-[0-9]{3,}@[1-9][0-9]{0,15}\\z"
+.task_blank <- function(text) is.na(text) || grepl("\\A[\u0009-\u000d\u001c- \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*\\z", text, perl = TRUE)
+.task_citation_lines <- function(text) {
+  lines <- strsplit(text, "\\r\\n?|\\n", perl = TRUE)[[1L]]
+  substring(lines[startsWith(lines, "Refs:")], 6L)
+}
+.task_ref_parts <- function(mention) {
+  if (!grepl(.task_ref_pattern, mention, perl = TRUE)) return(NULL)
+  parts <- strsplit(mention, "@", fixed = TRUE)[[1L]]
+  revision <- as.numeric(parts[2L])
+  if (!.is_int(revision, TRUE)) return(NULL)
+  .obj(id = parts[1L], revision = revision)
+}
 .execution_summary <- function() .obj(execution = "unknown", execution_evidence = "not_captured", missing = list("execution_evidence"))
 .provenance_status <- function(rec, field, allowed) {
   provenance <- rec$details$provenance
@@ -1429,6 +1443,28 @@ ProjectBundle <- local({
       state <<- .index_state(proposed)
       event("set_context"); invisible(NULL)
     }
+    set_next_task <- function(text, refs = NULL) {
+      if (!is.character(text) || length(text) != 1L || is.na(text)) .fail("next task text required")
+      text <- iconv(text, to = "UTF-8")
+      if (is.na(text)) .fail("next task text must be valid UTF-8")
+      if (.task_blank(text)) .fail("next task text required")
+      if (length(.task_citation_lines(text))) .fail("pass task citations through refs")
+      if (is.null(refs)) refs <- list()
+      if (!is.list(refs) || length(refs) > .task_ref_limit) .fail("refs must be a list of at most eight exact local references")
+      mentions <- vapply(refs, function(ref) {
+        if (is.character(ref) && length(ref) == 1L) {
+          ref <- .task_ref_parts(ref)
+          if (is.null(ref)) .fail("exact local reference required")
+          ref$project_id <- state$project$id
+        }
+        if (anyDuplicated(names(ref))) .fail("exact local reference required")
+        record <- .record(state, ref)
+        if (record$revision != ref$revision) .fail("Dangling reference")
+        paste0(record$id, "@", sprintf("%.0f", record$revision))
+      }, character(1L))
+      if (length(mentions)) text <- paste0(text, "\nRefs: ", paste(mentions, collapse = ", "))
+      set_context(.obj(next_task = text))
+    }
     update_record <- function(ref, changes, reason) {
       rec <- .record(state, ref)
       if (rec$kind == "design") .fail("Use set_design to revise design")
@@ -1914,6 +1950,34 @@ ProjectBundle <- local({
       }
       issues
     }
+    resume <- function() {
+      project <- state$project
+      task <- project$next_task
+      if (!is.null(task) && .task_blank(task)) task <- NULL
+      lines <- if (is.null(task)) character() else .task_citation_lines(task)
+      citations <- list()
+      omitted <- 0L
+      citations_status <- if (length(lines)) "uninterpreted" else "absent"
+      if (length(lines) == 1L) {
+        tokens <- strsplit(paste0(lines, " "), ",", fixed = TRUE)[[1L]]
+        mentions <- unique(trimws(tokens, whitespace = "[ \t]"))
+        keys <- lapply(mentions, .task_ref_parts)
+        if (!any(vapply(keys, is.null, logical(1L)))) {
+          citations_status <- "interpreted"
+          omitted <- max(0L, length(mentions) - .task_ref_limit)
+          citations <- lapply(seq_len(min(length(mentions), .task_ref_limit)), function(i) {
+            key <- keys[[i]]
+            record <- .lookup_record(state, key)
+            if (!is.null(record) && record$revision != key$revision) record <- NULL
+            .obj(mention = mentions[i], status = if (is.null(record)) "missing" else "found",
+                 ref = if (is.null(record)) NULL else .make_ref(state, record))
+          })
+        }
+      }
+      .obj(project = .obj(id = project$id, name = project$name), purpose = project$purpose, next_task = task,
+           status = if (is.null(task)) "no_recorded_task" else "recorded_task", registry_revision = state$state_revision,
+           unsaved = dirty, citations_status = citations_status, citations = citations, citations_omitted = omitted)
+    }
     summary <- function() {
       .obj(state_revision = state$state_revision, unsaved = dirty, records = length(state$records), current = .copy(state$current),
            next_task = state$project$next_task, design = get_design(), counts = .copy(attr(state, "record_index")$summary$counts), evidence = .execution_summary())
@@ -2123,7 +2187,7 @@ ProjectBundle <- local({
     related_work <- function(input_ref = NULL, query = NULL, limit = 5L) .related_work(state, result_graph, input_ref, query, limit, get_analysis, get_execution, dirty)
     execution_history <- function(analysis_ref = NULL, protocol_ref = NULL, limit = 10L, offset = 0L) .chronology_history(state, dirty, analysis_ref, protocol_ref, limit, offset, get_execution, get_protocol)
     execution_history_summary <- function(analysis_ref = NULL, protocol_ref = NULL, limit = 10L, offset = 0L) .chronology_summary(execution_history(analysis_ref, protocol_ref, limit, offset))
-    self <- list(figure_policy = figure_policy, require_approved_figures = require_approved_figures, render_figure = render_figure, run_analysis = run_analysis, get_execution = get_execution, execution_summary = execution_summary, execution_history = execution_history, execution_history_summary = execution_history_summary, register_result = register_result, check_result = check_result, dependencies = dependencies, export_graph = export_graph, related_work = related_work, register_protocol = register_protocol, get_protocol = get_protocol, compare_protocol = compare_protocol, compare_sample_ids = compare_sample_ids, inspect_handoff = function(input_ref, output_ref) .inspect_handoff(state, dirty, input_ref, output_ref, resolve_data, get_execution), register_comparison_plan = register_comparison_plan, record_comparison_assessment = record_comparison_assessment, get_comparison = get_comparison, check_object = check_object, read_figure_source = read_figure_source, check_context = check_context, resolve_figure = resolve_figure, save_figure = save_figure, register_data = register_data, register_metadata = register_metadata, get_metadata = get_metadata, bind_metadata = bind_metadata, metadata_view = metadata_view, check_metadata = check_metadata, set_data_scope = set_data_scope, resolve_data = resolve_data, register_analysis = register_analysis, register_helper = register_helper, register_helper_from = register_helper_from, find_helpers = find_helpers, get_helper = get_helper, register_figure = register_figure, get_data = get_data, get_analysis = get_analysis, get_figure = get_figure, get_design = get_design, get_condition = get_condition, get_levels = get_levels, get_selected_levels = get_selected_levels, get_reference_level = get_reference_level, get_replicate = get_replicate, set_design = set_design, check_design_metadata = check_design_metadata, get_design_summary = get_design_summary, summary_text = summary_text, find_figures = find_figures, save = save, save_and_confirm = save_and_confirm, set_current = set_current, set_context = set_context, update_record = update_record, record_decision = record_decision, record_scientific_decision = record_scientific_decision, get_decision = get_decision, rebind_external = rebind_external, check = check, summary = summary, status = status, get_raw_dir = get_raw_dir, get_metadata_path = get_metadata_path, get_output_dir = get_output_dir)
+    self <- list(figure_policy = figure_policy, require_approved_figures = require_approved_figures, render_figure = render_figure, run_analysis = run_analysis, get_execution = get_execution, execution_summary = execution_summary, execution_history = execution_history, execution_history_summary = execution_history_summary, register_result = register_result, check_result = check_result, dependencies = dependencies, export_graph = export_graph, related_work = related_work, register_protocol = register_protocol, get_protocol = get_protocol, compare_protocol = compare_protocol, compare_sample_ids = compare_sample_ids, inspect_handoff = function(input_ref, output_ref) .inspect_handoff(state, dirty, input_ref, output_ref, resolve_data, get_execution), register_comparison_plan = register_comparison_plan, record_comparison_assessment = record_comparison_assessment, get_comparison = get_comparison, check_object = check_object, read_figure_source = read_figure_source, check_context = check_context, resolve_figure = resolve_figure, save_figure = save_figure, register_data = register_data, register_metadata = register_metadata, get_metadata = get_metadata, bind_metadata = bind_metadata, metadata_view = metadata_view, check_metadata = check_metadata, set_data_scope = set_data_scope, resolve_data = resolve_data, register_analysis = register_analysis, register_helper = register_helper, register_helper_from = register_helper_from, find_helpers = find_helpers, get_helper = get_helper, register_figure = register_figure, get_data = get_data, get_analysis = get_analysis, get_figure = get_figure, get_design = get_design, get_condition = get_condition, get_levels = get_levels, get_selected_levels = get_selected_levels, get_reference_level = get_reference_level, get_replicate = get_replicate, set_design = set_design, check_design_metadata = check_design_metadata, get_design_summary = get_design_summary, summary_text = summary_text, find_figures = find_figures, save = save, save_and_confirm = save_and_confirm, set_current = set_current, set_context = set_context, set_next_task = set_next_task, resume = resume, update_record = update_record, record_decision = record_decision, record_scientific_decision = record_scientific_decision, get_decision = get_decision, rebind_external = rebind_external, check = check, summary = summary, status = status, get_raw_dir = get_raw_dir, get_metadata_path = get_metadata_path, get_output_dir = get_output_dir)
     viewer_generation <- function() list(state$state_revision, state$last_transaction, length(state$records), length(state$history), dirty)
     self$view <- function(path = NULL, open_browser = TRUE, limit = 5000L, preview_refs = NULL)
       .export_view(root, state, result_graph, dirty, self$timeline, viewer_generation, path, open_browser, limit, preview_refs)

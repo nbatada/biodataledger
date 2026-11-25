@@ -263,6 +263,7 @@ def project_help(project):
         f"Unsaved changes: {'yes' if project.unsaved else 'no'}",
         "",
         "Project overview         print(p)",
+        "Resume saved task        p.resume()",
         "Technical status         p.status()",
         'Metadata categories      p.metadata_view("DATA-001@1")',
         'Check pinned metadata    p.check_metadata("DATA-001@1")',

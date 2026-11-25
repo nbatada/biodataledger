@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added native R and Python `set_next_task` and `resume` methods for saving an
+  agreed task with exact record references and reading it in a fresh session.
+
 - The ticket pilot can report dispatch-to-first-correct-answer time from an
   existing log and a reviewer's selection of the first evidence-backed delivery.
 

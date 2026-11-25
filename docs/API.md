@@ -18,8 +18,7 @@ guarded registries; unguarded projects retain their existing behavior.
 
 BioDataLedger **0.22.0 source version** API for Python (`biodataledger`) and R
 (`BioDataLedger`). Pin a reviewed source commit when installing. Source updates
-are separate from tagged releases; the latest tagged release
-remains [v0.17.0](https://github.com/nbatada/biodataledger/tree/v0.17.0).
+can precede a [tagged release](https://github.com/nbatada/biodataledger/releases/latest).
 Linked feature contracts specify nested inputs and reports. Earlier `API_0.*.md`
 files describe their named versions.
 
@@ -171,6 +170,43 @@ R       ProjectBundle$open(project_dir)
 ```
 
 Load and validate the registry at `.nb_project_bundle/project.json` and build in-memory indexes. Returns a handle. A missing or invalid registry raises an error. Open does not initialize the directory or deserialize registered data. See the [opening example](#open-and-inspect-a-project).
+
+### resume
+
+```text
+Python  p.resume()
+R       p$resume()
+```
+
+Read the project identity, recorded purpose, full `next_task`, registry revision,
+unsaved flag and exact record citations from the loaded handle. The status is
+`recorded_task` or `no_recorded_task`. For a fresh saved-state view open the
+explicit root. A citation locates a registry record. File verification,
+execution and scientific approval each need their own evidence. Each citation
+contains its written `mention`, a `found` or `missing` status, and its local
+project-qualified `ref` when found. A valid list returns the first eight distinct
+citations in order and counts any further entries in `citations_omitted`.
+`citations_status` is `absent`, `interpreted` or `uninterpreted`. A malformed
+list or multiple directive lines leave the full task readable. A directive
+starts in column one with `Refs:` and occupies a whole line. Only comma-separated
+local exact record references on that line are interpreted. Ordinary mentions in
+prose stay in the task text. For an install
+without these methods, use the earlier-client procedure in the resume guide.
+[Resume a saved project](RESUMING.md).
+
+### set_next_task
+
+```text
+Python  p.set_next_task(text, refs=[figure_ref])
+R       p$set_next_task(text, refs = list(figure_ref))
+```
+
+Stage one agreed next task. Omit `refs` for plain text or supply up to eight local
+exact refs. BDL appends a standalone `Refs:` line to the existing task text when
+citations are supplied. Use the usual save boundary. Earlier clients can read
+this as ordinary task text. Existing free-text tasks remain readable.
+To clear the task, use `p.set_context({"next_task": None})` or
+`p$set_context(list(next_task = NULL))` and save.
 
 ### status
 

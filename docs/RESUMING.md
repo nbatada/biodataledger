@@ -1,8 +1,56 @@
 # Resume a saved project
 
-BioDataLedger resumes its saved registry. It does not reconstruct an interrupted
-native analysis, restore an unsaved Seurat/AnnData object, or decide whether a
-partly completed analysis is valid.
+In a new chat opened in the analysis project, ask:
+
+```text
+Load BioDataLedger from this project and tell me where we left off.
+```
+
+With a client that provides `resume()`, the agent opens the project root once
+and reads the saved handoff. For an existing live analysis, reuse its project
+handle. The handoff reports the recorded purpose, the agreed next task and the
+exact records cited for it. If the task is missing, ask the scientist what to
+do next. A request for a summary only calls for reading.
+
+```python
+from biodataledger import ProjectBundle
+p = ProjectBundle.open(project_dir)
+print(p.resume())
+```
+
+```r
+p <- BioDataLedger::ProjectBundle$open(project_dir)
+p$resume()
+```
+
+Project instructions still apply. For example, Codex can load a project's
+`AGENTS.md` at startup. If it names a study plan, follow that plan for the
+scientific question and rationale when needed. Opening a BDL registry from a
+path reads saved registry metadata. A project can have a saved next task even
+when nobody has recorded its broader purpose.
+
+## Save one agreed next task
+
+When the scientist decides what comes next, the outgoing agent can stage that
+task using exact references already returned by the project. Here `figure_ref`
+is the saved figure revision to revise. Save at the normal project checkpoint
+after reviewing the pending edits.
+
+```python
+p.set_next_task("Increase the axis labels. Keep the approved cohort and model.", refs=[figure_ref])
+p.save_and_confirm()
+```
+
+```r
+p$set_next_task("Increase the axis labels. Keep the approved cohort and model.", refs = list(figure_ref))
+p$save_and_confirm()
+```
+
+BDL formats the citations and later resolves them in this project. If a
+scientific decision has its own record, its exact ref can go in the same
+list. Verify the evidence needed for the current task before using the file.
+The saved project task describes intended work. An interrupted run has its own
+execution evidence.
 
 ## Inspect a known input and output
 
@@ -28,7 +76,7 @@ being resumed. Earlier clients can use the procedure below.
 For imported projects, receipt outcomes carry `untrusted_imported_claim`.
 Preserve that qualifier when reporting a recorded start or terminal outcome.
 
-## Short procedure
+## Earlier clients and live sessions
 
 1. If the original R or Python kernel still runs, keep its live handles and
    unsaved scientific objects. Check the registry once with `status()`; do not
@@ -40,7 +88,8 @@ Preserve that qualifier when reporting a recorded start or terminal outcome.
    against its exact target refs. Save that meaningful batch once. These calls do
    not run automatically or capture an interrupted analysis.
 3. In a new process, reopen the explicit project root and inspect `status()`.
-   Recover only the exact saved DATA, FIG, ANA, or DEC references needed for the
+   Earlier clients can read the full task with `p.summary()["next_task"]` in
+   Python or `p$summary()$next_task` in R. Recover only the exact saved DATA, FIG, ANA, or DEC references needed for the
    saved next task. If an exact execution receipt exists, inspect it. A started
    or incomplete receipt leaves completion ambiguous; otherwise continue the
    authorized next task. Load scientific objects with their native loader after
@@ -80,27 +129,3 @@ decision <- p$get_decision("[exact DEC ref]") # if relevant to the next task
 changes. It does not report arbitrary live objects in an R/Python kernel. Do not
 call `save_and_confirm()` to make an interrupted run look complete: it commits all
 pending registry edits on that handle.
-
-## Copy-paste agent prompt
-
-```text
-Resume this BioDataLedger project without changing scientific choices or
-inventing completion for interrupted work.
-
-Project folder: [absolute path]
-Task: [specific next task]
-Known exact refs: [DATA/FIG/ANA/DEC refs, if available]
-
-Open the explicit root once in a fresh process and inspect status once. If the
-original kernel survives, preserve its live handles, unsaved Seurat/AnnData
-objects, scripts and outputs; do not restart, reload, replace, or auto-serialize
-them. Its handle may be stale or have pending edits, so do not treat it as a fresh
-saved-state inspection. Use ProjectBundle.open and exact getters for the refs
-needed for the stated task. Resolve a selected input with verify="sha256" before
-its native loader when the task needs the file. Inspect an exact execution receipt
-when one exists; report started or incomplete work as ambiguous, otherwise continue
-the authorized task. Before an intentional handoff only, use set_context for a
-specific next_task and record_decision only for an actual decision with exact
-targets, then save one authorized meaningful batch. Do not save per turn or flush
-unrelated pending edits. Report saved-state findings and live-session limitations.
-```

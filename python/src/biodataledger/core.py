@@ -26,6 +26,8 @@ _DEFAULT = object()
 STATE_PATH = ".nb_project_bundle/project.json"
 MAX_JSON = 20 * 1024 * 1024
 PREFIXES = {"data": "DATA", "analysis": "ANA", "figure": "FIG", "decision": "DEC", "design": "DES"}
+_TASK_REF_LIMIT = 8
+_TASK_REF = re.compile(r"((?:" + "|".join(PREFIXES.values()) + r")-[0-9]{3,})@([1-9][0-9]{0,15})")
 RECORD_KEYS = set("kind id revision name created_at locator role type sha256 size inputs analysis code method params details status foreign_refs".split())
 STATE_KEYS = set("schema_version project state_revision last_transaction records current bindings history imported".split())
 PROJECT_KEYS = set("id name purpose raw_dir metadata next_task questions authorities".split())
@@ -45,6 +47,19 @@ class BundleError(ValueError):
 def require(condition, message):
     if not condition:
         raise BundleError(message)
+
+
+def _task_citation_lines(text):
+    return [line[5:] for line in re.split(r"\r\n?|\n", text) if line.startswith("Refs:")]
+
+
+def _task_ref_parts(mention):
+    match = _TASK_REF.fullmatch(mention)
+    if match is not None:
+        revision = int(match[2])
+        if revision <= 2**53 - 1:
+            return match[1], revision
+    return None
 
 
 def now():
@@ -1367,6 +1382,31 @@ class ProjectBundle:
             self.state["project"] = project
             self._event("set_context")
 
+    def set_next_task(self, text, refs=None):
+        """Stage task text with optional citations to exact local records."""
+        require(isinstance(text, str) and text.strip(), "next task text required")
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise BundleError("next task text must be valid UTF-8") from exc
+        require("\0" not in text, "next task text must not contain NUL")
+        require(not _task_citation_lines(text), "pass task citations through refs")
+        refs = [] if refs is None else refs
+        require(isinstance(refs, list) and len(refs) <= _TASK_REF_LIMIT, "refs must be a list of at most eight exact local references")
+        mentions = []
+        for ref in refs:
+            if isinstance(ref, str):
+                parts = _task_ref_parts(ref)
+                require(parts is not None, "exact local reference required")
+                ref = {"project_id": self.state["project"]["id"], "id": parts[0], "revision": parts[1]}
+            record = self._record(ref)
+            mention = f'{record["id"]}@{record["revision"]}'
+            require(_task_ref_parts(mention) is not None, "exact local reference required")
+            mentions.append(mention)
+        if mentions:
+            text += "\nRefs: " + ", ".join(mentions)
+        self.set_context({"next_task": text})
+
     def record_decision(self, text, reason, targets):
         require(isinstance(reason, str) and reason.strip() and isinstance(targets, list), "reason/targets required")
         rec = self._new("decision", text)
@@ -1797,6 +1837,30 @@ class ProjectBundle:
                 report.append({"ref": self._ref(rec), "role": role, "locator": copy.deepcopy(loc),
                                "status": status, "fingerprint": "known" if expected else "unknown"})
         return report
+
+    def resume(self):
+        """Read the recorded task and its optional exact local citations from memory."""
+        project = self.state["project"]
+        task = project["next_task"]
+        if task is not None and not task.strip():
+            task = None
+        lines = _task_citation_lines(task) if task is not None else []
+        citations, omitted = [], 0
+        citations_status = "uninterpreted" if lines else "absent"
+        if len(lines) == 1:
+            mentions = list(dict.fromkeys(token.strip(" \t") for token in lines[0].split(",")))
+            keys = [_task_ref_parts(mention) for mention in mentions]
+            if all(keys):
+                citations_status = "interpreted"
+                omitted = max(0, len(keys) - _TASK_REF_LIMIT)
+                for mention, key in zip(mentions[:_TASK_REF_LIMIT], keys):
+                    record = self._index.get(key)
+                    citations.append({"mention": mention, "status": "found" if record is not None else "missing",
+                                      "ref": self._ref(record) if record is not None else None})
+        return {"project": {"id": project["id"], "name": project["name"]}, "purpose": project["purpose"],
+                "next_task": task, "status": "recorded_task" if task is not None else "no_recorded_task",
+                "registry_revision": self.state["state_revision"], "unsaved": self.unsaved,
+                "citations_status": citations_status, "citations": citations, "citations_omitted": omitted}
 
     def status(self, compact=True, purpose=None, check_files=False):
         """Bounded metadata by default; availability checks are explicit."""

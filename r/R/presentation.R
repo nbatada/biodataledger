@@ -137,6 +137,7 @@
                  " | Registry revision: ", state$state_revision, " | Unsaved changes: ", if (dirty) "yes" else "no"),
           "",
           "Project overview         print(p)",
+          "Resume saved task        p$resume()",
           "Technical status         p$status()",
           'Metadata categories      p$metadata_view("DATA-001@1")',
           'Check pinned metadata    p$check_metadata("DATA-001@1")',

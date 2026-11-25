@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from biodataledger import BundleError, ProjectBundle
 from biodataledger.execution import ExecutionError
@@ -116,6 +117,94 @@ class HandoffInspectionTests(unittest.TestCase):
             self.project._verify_file = original
         self.assertEqual(report["input"]["status"], "verified")
         self.assertEqual(calls, ["DATA-001@1"])
+
+
+class ResumeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.project = ProjectBundle.create("Synthetic resume", self.root)
+
+    def r_resume(self):
+        env = dict(os.environ)
+        library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
+        env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))
+        result = subprocess.run(["Rscript", "--vanilla", str(Path(__file__).with_name("r_handoff_exchange.R")), str(self.root), "resume"],
+                                capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def test_saved_exact_local_reference_is_read_only_and_matches_r(self):
+        payload = self.root / "input.csv"
+        payload.write_text("value\n1\n")
+        original = self.project.register_data("input.csv", "input", hash=True)
+        latest = self.project.update_record(original, {"name": "revised"}, "synthetic correction")
+        self.project.set_context({"purpose": "Inspect retained results " + "é" * 200})
+        text = "Inspect the earlier revision " + "é" * 200
+        self.project.set_next_task(text, [original])
+        self.assertTrue(self.project.resume()["unsaved"])
+        self.project.save()
+        payload.unlink()
+        registry = self.root / ".nb_project_bundle" / "project.json"
+        before = registry.read_bytes()
+        opened = ProjectBundle.open(self.root)
+        with patch.object(Path, "open", side_effect=AssertionError("unexpected file access")), \
+             patch.object(Path, "stat", side_effect=AssertionError("unexpected filesystem check")):
+            report = opened.resume()
+        self.assertEqual(report["next_task"], text + "\nRefs: DATA-001@1")
+        self.assertEqual(report["purpose"], "Inspect retained results " + "é" * 200)
+        self.assertEqual(report["project"], {"id": original["project_id"], "name": "Synthetic resume"})
+        self.assertEqual(report["status"], "recorded_task")
+        self.assertEqual(report["registry_revision"], opened.state["state_revision"])
+        self.assertEqual(report["citations"], [{"mention": "DATA-001@1", "status": "found", "ref": original}])
+        self.assertEqual(latest["revision"], 2)
+        self.assertFalse(report["unsaved"])
+        self.assertEqual(self.r_resume(), report)
+        self.assertEqual(registry.read_bytes(), before)
+
+    def test_missing_legacy_malformed_and_bounded_citations(self):
+        for task, task_status, citations_status in [
+            (None, "no_recorded_task", "absent"),
+            (" \r\n\u00a0\t", "no_recorded_task", "absent"),
+            ("\u180e", "recorded_task", "absent"),
+            ("Read https://example.org/path/DATA-001@1", "recorded_task", "absent"),
+            ("Refs: foreign/DATA-001@1, DATA-001@1", "recorded_task", "uninterpreted"),
+            ("Refs: DATA-001@1,", "recorded_task", "uninterpreted"),
+            ("Refs: DATA-001@1\r\nRefs: DATA-001@1", "recorded_task", "uninterpreted"),
+            (f"Refs: DATA-001@{2**53}", "recorded_task", "uninterpreted"),
+            ("Refs: DATA-001@" + "9" * 100, "recorded_task", "uninterpreted"),
+        ]:
+            with self.subTest(task=task):
+                self.project.set_context({"next_task": task})
+                report = self.project.resume()
+                self.assertIsNone(report["purpose"])
+                self.assertEqual(report["next_task"], task if task_status == "recorded_task" else None)
+                self.assertEqual((report["status"], report["citations_status"], report["citations"], report["citations_omitted"]),
+                                 (task_status, citations_status, [], 0))
+        first = f"DATA-001@{2**53 - 1}"
+        mentions = [first] + [f"FIG-{i:03d}@1" for i in range(1, 10)]
+        self.project.set_context({"next_task": "Check references\r\nRefs: " + ",\t".join([first] + mentions)})
+        self.project.save()
+        report = self.project.resume()
+        self.assertEqual(report["citations_status"], "interpreted")
+        self.assertEqual(report["citations_omitted"], 2)
+        self.assertEqual(report["citations"], [{"mention": token, "status": "missing", "ref": None} for token in mentions[:8]])
+        self.assertEqual(self.r_resume(), report)
+
+    def test_writer_rejects_invalid_task_or_references_without_staging(self):
+        (self.root / "input.csv").write_text("value\n1\n")
+        exact = self.project.register_data("input.csv", "input")
+        self.project.set_next_task("Keep this task", ["DATA-001@1"])
+        self.project.save()
+        before = self.project.resume()
+        for text, refs in [(" ", []), ("Task\rRefs: DATA-001@1", []), ("New", [exact] * 9),
+                           ("Task\0hidden", []), ("Task\ud800", []), ("New", [f"DATA-001@{2**53}"]),
+                           ("New", ["DATA-001"]), ("New", [exact, "DATA-001@99"]),
+                           ("New", [{**exact, "project_id": "foreign"}])]:
+            with self.subTest(text=text, refs=refs), self.assertRaises(BundleError):
+                self.project.set_next_task(text, refs)
+            self.assertEqual(self.project.resume(), before)
 
 
 if __name__ == "__main__":
