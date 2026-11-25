@@ -8,6 +8,11 @@ follow the project instructions for its wider scientific rationale.
 
 ## Trace a figure's plotting table
 
+For a saved task citing one figure, `bdl-resume --figure-table` returns the
+pinned rendering input and its verified source bytes for a small CSV. For a
+numerical question, call it inside the calculation and consume its JSON there.
+[One-command retrieval](../RESUMING.md#retrieve-the-figures-verified-plotting-table).
+
 From a checkout, run the [figure lookup example](../../examples/trace_figure.py)
 with the installed Python client. You can also copy that single script to the
 analysis machine. Include `--project-id UUID` when the ticket supplies the

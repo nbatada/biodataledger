@@ -36,6 +36,44 @@ scientific question and rationale when needed. Opening a BDL registry from a
 path reads saved registry metadata. A project can have a saved next task even
 when nobody has recorded its broader purpose.
 
+## Retrieve the figure's verified plotting table
+
+If the saved task cites one exact figure and asks about its plotting table, run
+this from the project directory:
+
+```sh
+bdl-resume --figure-table
+```
+
+The JSON includes the figure revision, its single declared rendering-table
+revision, path, recorded row unit, declared producer and both the registered and
+observed SHA-256. A small UTF-8 CSV (up to 8 KiB) appears in
+`figure_table.inline_csv.text`. For other formats or larger tables, check
+`inline_csv.reason` and use the verified path if needed. The command also returns
+the text, rationale and recorded status of explicitly cited decisions, including
+superseded status and any unknowns or omissions.
+It checks table bytes; the figure-to-table link and decision text are recorded
+project claims.
+
+For a calculation, call the command from the calculation itself. This example
+runs it once and passes the verified data directly to Python's CSV reader.
+
+```python
+import csv
+import io
+import json
+import subprocess
+
+report = json.loads(subprocess.check_output(["bdl-resume", "--figure-table", project_dir]))
+table = report["figure_table"]
+if table["inline_csv"]["status"] == "included":
+    rows = csv.DictReader(io.StringIO(table["inline_csv"]["text"]))
+    # Calculate the requested quantity from rows here.
+```
+
+A missing or ambiguous figure, an unconfirmed rendering relationship, or failed
+byte verification produces an error. Plain `bdl-resume` still reads metadata only.
+
 ## Save one agreed next task
 
 When the scientist decides what comes next, include the task in the ordinary

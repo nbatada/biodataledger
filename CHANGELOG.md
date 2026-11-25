@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
+  the exact declared plotting table, its verified digest, inline small CSV data
+  and any explicitly cited decision text.
+
 - Save the agreed next task and its exact refs with the normal R or Python save.
   Run `bdl-resume` from the project directory to retrieve the saved handoff.
 

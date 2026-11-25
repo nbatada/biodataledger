@@ -3,20 +3,89 @@ import argparse
 from copy import deepcopy
 import json
 
-from .core import BundleError, ProjectBundle, require
+from .core import BundleError, ProjectBundle, digest_bytes, read_bounded, require
+
+_INLINE_CSV_BYTES = 8192
+_DECISION_FIELD_BYTES = 1024
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read the saved BioDataLedger next task as JSON.")
     parser.add_argument("project_dir", metavar="PROJECT_DIR", nargs="?", default=".",
                         help="project directory (default: current directory)")
+    parser.add_argument("--figure-table", action="store_true",
+                        help="verify the sole declared rendering table of the cited figure")
     args = parser.parse_args(argv)
     try:
-        report = ProjectBundle.open(args.project_dir).resume()
+        project = ProjectBundle.open(args.project_dir)
+        report = project.resume()
+        if args.figure_table:
+            report["figure_table"] = _figure_table(project, report)
+            report["recorded_decisions"] = _recorded_decisions(project, report["citations"])
     except (ValueError, OSError, RuntimeError) as error:
         parser.exit(1, f"bdl-resume: {error}\n")
     print(json.dumps(report, separators=(",", ":"), allow_nan=False))
     return 0
+
+
+def _figure_table(project, report):
+    require(report["citations_status"] == "interpreted" and report["citations_omitted"] == 0,
+            "figure-table requires a complete, interpreted task citation list")
+    figures = [item for item in report["citations"] if item["mention"].startswith("FIG-")]
+    require(len(figures) == 1 and figures[0]["status"] == "found",
+            "figure-table requires exactly one cited, registered FIG revision")
+    info = project.get_info(figures[0]["ref"], limit=1)
+    inputs = info["rendering_inputs"]
+    require(inputs["relationship"] == "declared" and inputs["total"] == 1,
+            "figure-table requires exactly one declared rendering input")
+    data = project.resolve_data(ref=inputs["items"][0]["ref"], verify="sha256")
+    scope = data.scope or {}
+    producer_ref = scope.get("transformation_ref")
+    producer = project.get_analysis(producer_ref) if producer_ref is not None else None
+    verification = data.verification
+    return {"figure_ref": info["ref"], "table_ref": data.ref, "relationship": inputs["relationship"],
+            "path": str(data.path), "recorded_row_unit": scope.get("observation_unit"),
+            "registered_sha256": verification["baseline_sha256"], "observed_sha256": verification["observed_sha256"],
+            "producer": {"status": "declared" if producer is not None else "unknown",
+                         "ref": producer_ref, "name": producer.name if producer is not None else None},
+            "inline_csv": _inline_csv(data)}
+
+
+def _inline_csv(data):
+    if data.path.suffix.lower() != ".csv":
+        return {"status": "omitted", "reason": "not_csv", "text": None}
+    size = data.size if data.size is not None else data.path.stat().st_size
+    if size > _INLINE_CSV_BYTES:
+        return {"status": "omitted", "reason": "size_limit", "text": None}
+    message = f"FILE_CHANGED: {data.id}@{data.revision} while reading inline CSV"
+    raw = read_bounded(data.path, _INLINE_CSV_BYTES, message)
+    require(digest_bytes(raw) == data.verification["observed_sha256"], message)
+    try:
+        return {"status": "included", "reason": "verified_utf8_csv", "text": raw.decode("utf-8")}
+    except UnicodeDecodeError:
+        return {"status": "omitted", "reason": "invalid_utf8", "text": None}
+
+
+def _recorded_decisions(project, citations):
+    decisions = []
+    for item in citations:
+        if item["status"] != "found" or not item["mention"].startswith("DEC-"):
+            continue
+        decision = project.get_decision(item["ref"])
+        entry = {"ref": decision["ref"], "status": "recorded", "approval": decision["approval"],
+                 "record_status": decision["record_status"],
+                 "scientific_status": (decision["scientific"] or {}).get("scientific_status"),
+                 "unknown": decision["unknown"], "imported_claim": decision["imported_claim"],
+                 "omitted_fields": []}
+        for field, value in (("text", decision["text"]), ("rationale", decision["reason"])):
+            entry[field] = None
+            if isinstance(value, str):
+                if len(value) <= _DECISION_FIELD_BYTES and len(value.encode("utf-8")) <= _DECISION_FIELD_BYTES:
+                    entry[field] = value
+                else:
+                    entry["omitted_fields"].append(field)
+        decisions.append(entry)
+    return decisions
 
 
 def _reject_unversioned(value):

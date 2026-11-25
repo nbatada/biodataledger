@@ -1,3 +1,6 @@
+from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
+import io
 import json
 import os
 from pathlib import Path
@@ -9,6 +12,7 @@ from unittest.mock import patch
 
 from biodataledger import BundleError, ProjectBundle
 from biodataledger.execution import ExecutionError
+from biodataledger.handoff import main as resume_main
 
 
 class HandoffInspectionTests(unittest.TestCase):
@@ -139,6 +143,136 @@ class ResumeTests(unittest.TestCase):
     def cli_resume(self, *args):
         launcher = Path(sysconfig.get_path('scripts')) / ('bdl-resume.exe' if os.name == 'nt' else 'bdl-resume')
         return subprocess.run([str(launcher), *args], cwd=self.root, capture_output=True, text=True, timeout=10)
+
+    def figure_table(self, raw=b"sample,value\nS1,1\n", *, name="table.csv"):
+        (self.root / name).write_bytes(raw)
+        (self.root / "plot.svg").write_text("<svg/>")
+        producer = self.project.register_analysis("Original producer", [])
+        table = self.project.register_result(name, producer, hash=True, observation_unit="sample")
+        figure = self.project.register_figure("plot.svg", "plot", analysis=producer,
+            figure_sources={"rendering_inputs": [table], "relationship": "declared"})
+        return producer, table, figure
+
+    def assert_figure_table_refused(self, message):
+        result = self.cli_resume("--figure-table")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(message, result.stderr)
+
+    def test_figure_table_verifies_exact_historical_refs_and_recorded_decisions(self):
+        raw = "sample,value\r\nSá,1\r\n".encode("utf-8")
+        producer, table, figure = self.figure_table(raw)
+        decision = self.project.record_decision("Use the first table", "The figure uses that revision", [figure])
+        self.project.update_record(decision, {"name": "Newer decision"}, "revision")
+        long_decision = self.project.record_decision("é" * 600, "Recorded reason", [figure])
+        typed_decision = self.project.record_scientific_decision(
+            "Earlier annotation", "Historical record", [{"ref": producer, "annotation": "A"}],
+            scientific_status="superseded")
+        inactive = self.project.update_record(typed_decision, {"status": "inactive"}, "lifecycle correction")
+        self.project.record_decision("Uncited", "No task linkage", [figure])
+        self.project.update_record(producer, {"name": "Newer producer"}, "revision")
+        (self.root / "replacement.csv").write_text("sample,value\nS2,9\n")
+        newer_table = self.project.register_result("replacement.csv", producer, ref=table,
+                                                   hash=True, observation_unit="cell")
+        self.project.update_record(figure, {"figure_sources": {
+            "rendering_inputs": [newer_table], "relationship": "declared"}}, "revision")
+        self.project.save(next_task="Inspect this figure", refs=[figure, decision, long_decision, inactive])
+        registry = self.root / ".nb_project_bundle" / "project.json"
+        before = registry.read_bytes()
+
+        result = self.cli_resume("--figure-table", str(self.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report.pop("figure_table"), {
+            "figure_ref": figure, "table_ref": table, "relationship": "declared",
+            "path": str(self.project.get_data(ref=table).path), "recorded_row_unit": "sample",
+            "registered_sha256": sha256(raw).hexdigest(), "observed_sha256": sha256(raw).hexdigest(),
+            "producer": {"status": "declared", "ref": producer, "name": "Original producer"},
+            "inline_csv": {"status": "included", "reason": "verified_utf8_csv", "text": raw.decode("utf-8")},
+        })
+        self.assertEqual(report.pop("recorded_decisions"), [
+            {"ref": decision, "status": "recorded", "text": "Use the first table",
+             "rationale": "The figure uses that revision", "omitted_fields": [],
+             "approval": "not_authenticated", "imported_claim": None, "record_status": "active",
+             "scientific_status": None, "unknown": ["legacy_untyped_decision"]},
+            {"ref": long_decision, "status": "recorded", "text": None,
+             "rationale": "Recorded reason", "omitted_fields": ["text"],
+             "approval": "not_authenticated", "imported_claim": None, "record_status": "active",
+             "scientific_status": None, "unknown": ["legacy_untyped_decision"]},
+            {"ref": inactive, "status": "recorded", "text": "Earlier annotation",
+             "rationale": "Historical record", "omitted_fields": [],
+             "approval": "not_authenticated", "imported_claim": None, "record_status": "inactive",
+             "scientific_status": "superseded", "unknown": []},
+        ])
+        (self.root / "table.csv").unlink()
+        default = self.cli_resume()
+        self.assertEqual(default.returncode, 0, default.stderr)
+        self.assertEqual(json.loads(default.stdout), report)
+        self.assertEqual(registry.read_bytes(), before)
+
+    def test_figure_table_refuses_incomplete_or_ambiguous_references(self):
+        producer, table, figure = self.figure_table()
+        mention = f"{figure['id']}@{figure['revision']}"
+        for text, message in [
+            (f"Read {mention} in this task", "complete, interpreted"),
+            (f"Read it\nRefs: {mention},", "complete, interpreted"),
+            ("Read it\nRefs: " + ", ".join([mention] + [f"DEC-{i:03d}@1" for i in range(8)]),
+             "complete, interpreted"),
+            (f"Read it\nRefs: {mention}, FIG-999@1", "exactly one cited"),
+            ("Read it\nRefs: FIG-999@1", "exactly one cited"),
+        ]:
+            with self.subTest(text=text):
+                self.project.set_context({"next_task": text})
+                self.project.save()
+                self.assert_figure_table_refused(message)
+        for inputs, relationship in [([table], "unknown"), ([table, table], "declared")]:
+            with self.subTest(inputs=inputs, relationship=relationship):
+                wrong = self.project.register_figure("plot.svg", "plot", analysis=producer,
+                    figure_sources={"rendering_inputs": inputs, "relationship": relationship})
+                self.project.save(next_task="Inspect this figure", refs=[wrong])
+                self.assert_figure_table_refused("exactly one declared rendering input")
+
+    def test_figure_table_refuses_changed_or_unhashed_bytes(self):
+        producer, _, figure = self.figure_table()
+        self.project.save(next_task="Inspect this figure", refs=[figure])
+        (self.root / "table.csv").write_bytes(b"sample,value\nS1,9\n")
+        self.assert_figure_table_refused("DIGEST_MISMATCH")
+        unhashed = self.project.register_data("table.csv", "rendering")
+        wrong = self.project.register_figure("plot.svg", "plot", analysis=producer,
+            figure_sources={"rendering_inputs": [unhashed], "relationship": "declared"})
+        self.project.save(next_task="Inspect this figure", refs=[wrong])
+        self.assert_figure_table_refused("MISSING_DIGEST")
+
+    def test_figure_table_bounds_inline_and_checks_bytes_after_verification(self):
+        raw = b"value\n" + b"1\n" * 4094
+        _, _, large = self.figure_table(raw)
+        self.project.save(next_task="Inspect this figure", refs=[large])
+        out = io.StringIO()
+        with redirect_stdout(out), patch("biodataledger.handoff.read_bounded", side_effect=AssertionError("unexpected second read")):
+            self.assertEqual(resume_main(["--figure-table", str(self.root)]), 0)
+        table = json.loads(out.getvalue())["figure_table"]
+        self.assertEqual(table["observed_sha256"], sha256(raw).hexdigest())
+        self.assertEqual(table["inline_csv"], {"status": "omitted", "reason": "size_limit", "text": None})
+
+        for name, data, reason in [("bad.csv", b"value\n\xff\n", "invalid_utf8"),
+                                   ("table.tsv", b"value\n2\n", "not_csv")]:
+            with self.subTest(name=name):
+                _, _, figure = self.figure_table(data, name=name)
+                self.project.save(next_task="Inspect this figure", refs=[figure])
+                result = self.cli_resume("--figure-table")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["figure_table"]["inline_csv"],
+                                 {"status": "omitted", "reason": reason, "text": None})
+
+        _, _, small = self.figure_table(b"value\n1\n")
+        self.project.save(next_task="Inspect this figure", refs=[small])
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), patch("biodataledger.handoff.read_bounded", return_value=b"value\n2\n"):
+            with self.assertRaises(SystemExit) as raised:
+                resume_main(["--figure-table", str(self.root)])
+        self.assertEqual(raised.exception.code, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("FILE_CHANGED", err.getvalue())
 
     def test_saved_exact_local_reference_is_read_only_and_matches_r(self):
         payload = self.root / "input.csv"

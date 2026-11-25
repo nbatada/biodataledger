@@ -175,6 +175,13 @@ Load and validate the registry at `.nb_project_bundle/project.json` and build in
 
 From a terminal with the updated Python client installed, `bdl-resume [PROJECT_DIR]`
 prints this report as JSON. The default project directory is the working directory.
+Use the terminal option `--figure-table` to resolve the sole explicitly cited FIG
+in a complete, interpreted citation list. It requires exactly one declared
+rendering input. Success adds `figure_table` (exact refs and checked digest,
+plus inline CSV for UTF-8 .csv files up to 8192 bytes) and `recorded_decisions`
+from explicitly cited DEC revisions. Decision text and rationale are each
+limited to 1024 UTF-8 bytes with omitted fields marked. File verification is
+performed on this invocation. [Example and return fields](RESUMING.md#retrieve-the-figures-verified-plotting-table).
 
 ```text
 Python  p.resume()
