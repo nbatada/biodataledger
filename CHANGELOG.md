@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added native R and Python `find_data` for filename or path lookup and
+  `ensure_data` for retrying plain file registration with SHA-256 verification.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

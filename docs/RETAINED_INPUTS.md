@@ -2,7 +2,10 @@
 
 ## Find, verify, and retain one result
 
-When you know only a name, use `export_graph(format="structured", filters=...)`
+For a known filename or path, use [find_data](API.md#find_data). For a plain
+file that may already have been registered, use [ensure_data](API.md#ensure_data).
+
+When you know only a descriptive name, use `export_graph(format="structured", filters=...)`
 with `asset_type="DATA"` or `"DEC"` and a text `query`. Inspect `nodes` and
 `truncation`, which can flag missing relationships as well as missing nodes.
 Follow `next_offset` to continue the record scan with the same filters and

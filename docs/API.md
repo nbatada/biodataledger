@@ -331,6 +331,9 @@ Pass `next_offset` back as `offset` with the same query, type and limit on the u
 
 ### find_outputs
 
+For an exact DATA filename or path, use [find_data](#find_data). It also finds
+untagged files.
+
 ```text
 Python  p.find_outputs(topic=None, question=None, query=None, kind=None, document_id=None, limit=20, offset=0, historical=False)
 R       p$find_outputs(topic = NULL, question = NULL, query = NULL, kind = NULL, document_id = NULL, limit = 20L, offset = 0L, historical = FALSE)
@@ -496,6 +499,59 @@ Check an exact result DATA using its recorded embedding and membership declarati
 ## Register files and revise records
 
 Register only saved files and known links. A writer normally returns an exact staged reference. Use that reference in later registrations and commit the batch explicitly. A file copy may already exist on disk before its registration is saved.
+
+### find_data
+
+```text
+Python  p.find_data(path=None, filename=None, historical=False, limit=20, offset=0)
+R       p$find_data(path = NULL, filename = NULL, historical = FALSE, limit = 20L, offset = 0L)
+```
+
+Supply exactly one selector. `filename` matches the complete basename;
+`path` matches the recorded file location. A project-relative path and its
+absolute spelling under the project root identify the same project file.
+Matching is case-sensitive. Use the recorded spelling for a path lookup.
+The search reads loaded DATA metadata, including
+untagged records, and works when the file itself is unavailable. Binding a
+record to a different file does not change its recorded locator.
+
+By default it searches the latest revision of each active DATA ID. Set
+`historical` to include earlier and inactive revisions. Each item includes the
+exact ref, locator, role, name and status. Use `total` and `next_offset` to page
+through matches on the same unchanged handle. Limits are 1–100. Two records can
+legitimately have the same filename or role. Verify the selected file with
+`resolve_data` before using its contents.
+
+### ensure_data
+
+```text
+Python  p.ensure_data(path, role, name=None, **details)
+R       p$ensure_data(path, role, name = NULL, ...)
+```
+
+Retain an ordinary local regular file across retries. Use its real path or
+the stored project-relative path from `find_data`. A symlink can change its
+target between sessions; use the real spelling for an absolute path. A new registration records its size
+and SHA-256 and returns a staged DATA ref. A retry returns the existing exact ref
+only after the file matches its recorded bytes and the declaration matches the
+requested path, role, name and details. A successful reuse stages no edit. Save
+new registrations at the usual checkpoint. A stale write still requires reopening
+and reconciliation.
+
+Changed bytes, missing verification evidence, ambiguous records and conflicting
+declarations require an explicit choice. An older unhashed record needs a
+reviewed baseline before its bytes can be verified on a retry. Inspect `find_data(..., historical=True)`
+(or `TRUE` in R) to see earlier records. To retire a confirmed accidental
+duplicate, inspect its links and current selections. Use `update_record` on its
+latest exact ref with status `inactive` and a reason, then save. Earlier refs
+and their links remain pinned to their original revisions.
+`register_data` still creates a new ID for an intentional separate declaration.
+
+The R implementation uses the host's `stat` command for file-identity checks.
+It rejects supplied declarations that its JSON writer cannot preserve on first
+registration. A successful reuse of a saved ref leaves the registry clean.
+When an older Python-created registry contains unusually precise numbers or
+empty object keys, an unrelated dirty R save can round or rename those values.
 
 ### register_data
 
