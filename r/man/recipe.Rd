@@ -8,18 +8,20 @@ code with changed recorded parameters.
 }
 \usage{
 bdl_recipe(project, ref)
-bdl_rerun_figure(project, ref, set)
+bdl_rerun_figure(project, ref, set, object_checks = list())
 }
 \arguments{
 \item{project}{An opened \code{ProjectBundle}.}
 \item{ref}{Exact figure reference, such as \code{"FIG-012@1"}.}
 \item{set}{Named list of recorded params to change.}
+\item{object_checks}{Live-object checks passed to \code{run_analysis}. Required, with
+\code{OBJECT_CHECKS_REQUIRED} otherwise, when the original run checked live objects.}
 }
 \value{
 \code{bdl_recipe} returns the figure ref and path, \code{rerunnable} and
 \code{reason}, language, entry point, template and run refs, params, seeds,
 code path with its snapshot path and digest, input refs and paths, outputs,
-\code{upstream_not_rerun} and \code{rerun_of}.
+\code{upstream_not_rerun}, \code{rerun_of} and \code{object_checks_required}.
 \code{bdl_rerun_figure} returns the new figure ref and path, the previous
 figure ref, the template and receipt refs, all outputs and
 \code{upstream_not_rerun}.

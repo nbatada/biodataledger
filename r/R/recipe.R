@@ -38,12 +38,15 @@ bdl_recipe <- function(project, ref) {
     path = if (is.null(x$record_ref)) x$path else (if (identical(x$kind, "figure")) project$get_figure(x$record_ref) else project$get_data(ref = x$record_ref))$path))
   out$upstream_not_rerun <- Filter(Negate(is.null), lapply(inputs, function(x) x$scope$transformation_ref))
   out["rerun_of"] <- list(template$details$figure_rerun)
+  out$object_checks_required <- any(vapply(receipt$input_checkpoints$checks, function(x) length(x$objects) > 0L, logical(1)))
   out
 }
 
-bdl_rerun_figure <- function(project, ref, set) {
+bdl_rerun_figure <- function(project, ref, set, object_checks = list()) {
   info <- bdl_recipe(project, ref)
   if (!info$rerunnable) stop("RECIPE_NOT_RERUNNABLE: ", info$reason, call. = FALSE)
+  if (info$object_checks_required && !length(object_checks))
+    stop("OBJECT_CHECKS_REQUIRED: the original run checked live objects; pass object_checks as for run_analysis", call. = FALSE)
   if (!is.list(set) || !length(set) || is.null(names(set)) || any(!nzchar(names(set))))
     stop("set must be a nonempty named list of recorded params", call. = FALSE)
   unknown <- sort(setdiff(names(set), names(info$params)))
@@ -61,7 +64,7 @@ bdl_rerun_figure <- function(project, ref, set) {
     taken <<- c(taken, .recipe_next_path(x$path, taken))
     c(list(path = taken[[length(taken)]], kind = x$kind), if (identical(x$kind, "figure")) list(type = x$type))
   })
-  receipt <- project$run_analysis(template_ref, info$entry_point, specs, info$seeds, verify_code = FALSE)
+  receipt <- project$run_analysis(template_ref, info$entry_point, specs, info$seeds, verify_code = FALSE, object_checks = object_checks)
   index <- which(vapply(info$outputs, function(x) .recipe_same(x$record_ref, info$figure_ref), logical(1)))[[1L]]
   list(figure_ref = receipt$outputs[[index]]$record_ref, path = receipt$outputs[[index]]$path, previous_ref = info$figure_ref,
        set = set, template_ref = template_ref, receipt_ref = receipt$receipt_ref,
