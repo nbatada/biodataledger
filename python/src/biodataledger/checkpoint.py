@@ -28,7 +28,7 @@ def checkpoint(project, step, objects=None, next_task=None, refs=None):
         path = folder / ("%s-%s.pkl" % (name, digest[:12]))
         os.replace(temp, path)
         previous = latest.get(("pickle", name))
-        ref = (project._ref(previous) if previous is not None and previous["sha256"] == digest
+        ref = (project._ref(previous) if previous is not None and previous["status"] == "active" and previous["sha256"] == digest
                else project.register_data(path, KEY, name=name, hash=True, **{KEY: {"name": name, "format": "pickle"}}))
         kept.append({"name": name, "ref": ref, "path": str(path)})
     project._event("checkpoint", reason=step)
@@ -63,7 +63,8 @@ def restore_script(project, language):
 def restore(project, namespace):
     items = [item for item in session_objects(project) if item["format"] == "pickle"]
     for item in items:
-        namespace[item["name"]] = pickle.loads(project.resolve_data(ref=item["ref"], verify="sha256").path.read_bytes())
+        with project.resolve_data(ref=item["ref"], verify="sha256").path.open("rb") as stream:
+            namespace[item["name"]] = pickle.load(stream)
     return [item["name"] for item in items]
 
 
