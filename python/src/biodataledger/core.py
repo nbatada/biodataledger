@@ -503,7 +503,9 @@ class ProjectBundle:
         mine = self.state["records"][records:]
         taken = {ref_key(rec) for rec in disk["records"]}
         require(not any(ref_key(rec) in taken for rec in mine), stale)
-        require(not mine or disk["project"].get("figure_policy") == base["project"].get("figure_policy"), stale + ": figure policy changed")
+        changed = mine or self.state["current"] != base["current"]
+        for guard in ("figure_policy", "authorities"):
+            require(not changed or disk["project"].get(guard) == base["project"].get(guard), stale + ": " + guard + " changed")
         same = lambda rec: (rec["role"], locator_key(rec["locator"]), rec["sha256"])
         fresh = {same(rec) for rec in disk["records"][records:] if rec["kind"] == "data" and rec["sha256"]}
         require(not any(rec["kind"] == "data" and rec["revision"] == 1 and same(rec) in fresh for rec in mine), stale + ": same file registered concurrently")
