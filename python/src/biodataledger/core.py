@@ -2020,6 +2020,14 @@ class ProjectBundle:
         from .execution import run_analysis
         return run_analysis(self, analysis_ref, entry_point, outputs, seeds, verify_inputs, verify_code)
 
+    def checkpoint(self, step, objects=None, next_task=None, refs=None):
+        from .checkpoint import checkpoint
+        return checkpoint(self, step, objects, next_task, refs)
+
+    def restore(self, namespace):
+        from .checkpoint import restore
+        return restore(self, namespace)
+
     def get_execution(self, ref):
         from .execution import get_execution
         return get_execution(self, ref)

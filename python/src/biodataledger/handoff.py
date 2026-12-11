@@ -3,6 +3,7 @@ import argparse
 from copy import deepcopy
 import json
 
+from .checkpoint import brief
 from .core import BundleError, ProjectBundle, digest_bytes, read_bounded, require
 
 _INLINE_CSV_BYTES = 8192
@@ -15,10 +16,12 @@ def main(argv=None):
                         help="project directory (default: current directory)")
     parser.add_argument("--figure-table", action="store_true",
                         help="verify the sole declared rendering table of the cited figure")
+    parser.add_argument("--session", action="store_true",
+                        help="add the last checkpointed steps, current data and scripts that reload saved objects")
     args = parser.parse_args(argv)
     try:
         project = ProjectBundle.open(args.project_dir)
-        report = project.resume()
+        report = brief(project) if args.session else project.resume()
         if args.figure_table:
             report["figure_table"] = _figure_table(project, report)
             report["recorded_decisions"] = _recorded_decisions(project, report["citations"])

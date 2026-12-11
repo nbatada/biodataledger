@@ -19,6 +19,15 @@ param, run `bdl-rerun FIG-ID@REV --set name=value` and report the new figure ref
 and `upstream_not_rerun`. Otherwise edit only the script the recipe names.
 [Figure recipes](../RECIPES.md).
 
+## Checkpoint every step
+
+After each completed step call `p$checkpoint(step, objects = list(...), next_task = ...)`
+(Python `p.checkpoint(step, objects={...}, next_task=...)`) with the objects the
+step created that would be slow to recompute. It saves the registry too. After a
+crashed chat, run `bdl-resume --session`, run its `restore_scripts` entry for the
+session language, and continue from `next_task`.
+[Resume after a crashed chat](../RESUMING.md#resume-after-a-crashed-chat).
+
 ## Trace a figure's plotting table
 
 For a saved task citing one figure, `bdl-resume --figure-table` returns the
