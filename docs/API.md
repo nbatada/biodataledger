@@ -127,7 +127,7 @@ See [agent operating guidance](agent/USAGE.md), [updating a running project](UPD
 | --- | --- |
 | [Project lifecycle and orientation](#project-lifecycle-and-orientation) | [`create`](#create), [`open`](#open), [`status`](#status), [`summary`](#summary), [`summary_text`](#summary_text), [`help`](#help), [`view`](#view), [`get_raw_dir`](#get_raw_dir), [`get_metadata_path`](#get_metadata_path), [`get_output_dir`](#get_output_dir) |
 | [Reusable helpers](#reusable-helpers-0200) | `register_helper`, `find_helpers`, `get_helper`; analysis `helper_refs` |
-| [Find and search](#find-and-search) | [`find_figures`](#find_figures), [`find_outputs`](#find_outputs), [`recent_figures`](#recent_figures), [`related_work`](#related_work) |
+| [Find and search](#find-and-search) | [`find`](#find), [`find_figures`](#find_figures), [`find_outputs`](#find_outputs), [`recent_figures`](#recent_figures), [`related_work`](#related_work) |
 | [Retrieve exact records and code](#retrieve-exact-records-and-code) | [`get_data`](#get_data), [`get_analysis`](#get_analysis), [`get_figure`](#get_figure), [`get_info`](#get_info), [`read_figure_source`](#read_figure_source) |
 | [Explicit verification](#explicit-verification) | [`resolve_data`](#resolve_data), [`resolve_figure`](#resolve_figure), [`check`](#check), [`check_context`](#check_context), [`check_design_metadata`](#check_design_metadata), [`check_object`](#check_object), [`check_result`](#check_result) |
 | [Register files and revise records](#register-files-and-revise-records) | [`register_data`](#register_data), [`register_analysis`](#register_analysis), [`register_figure`](#register_figure), [`save_figure`](#save_figure), [`register_result`](#register_result), [`update_record`](#update_record), [`set_current`](#set_current), [`set_context`](#set_context), [`set_data_scope`](#set_data_scope) |
@@ -315,6 +315,16 @@ R       p$get_output_dir(kind)
 Construct the path under `results/<kind>`. For example, call `p.get_output_dir("qc")` or `p$get_output_dir("qc")`. The method leaves directory creation to the caller. Use a simple token of letters, digits, underscores or hyphens. Python enforces the token and project containment. R constructs the path from the supplied value, so pass only a trusted simple token.
 
 ## Find and search
+
+### find
+
+```text
+Python  p.find(query=None, limit=5)
+R       p$find(query = NULL, limit = 5L)
+CLI     bdl-find [QUERY ...] [--limit N] [--project DIR]
+```
+
+Without a query, returns a startup brief capped at 2048 UTF-8 bytes: project name, purpose, next task (first 300 characters), one card per current dataset, and up to 10 registered files whose cheap size and modification-time check shows `missing`, `changed` or `modified_after_record`. With a query, ranks the latest active data, analysis and figure records (typed helpers and run receipts excluded) by matched words, then figure, analysis, data, then newest, and returns up to `limit` (1 to 20) cards capped at 4096 UTF-8 bytes. Figure and analysis cards carry exact input refs and paths, method, params, declared figure plotting tables and script (`rendering_inputs`, `generating_code`), code paths with a SHA-256 check (`match`, `changed`, `missing`) and the `run_analysis` entry point when recorded. Read-only; data bytes are not hashed. See [one-call lookup](FIND.md).
 
 ### find_figures
 

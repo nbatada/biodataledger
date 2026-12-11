@@ -8,6 +8,12 @@
   records the new figure linked to the old one. Native `recipe`/`rerun_figure`
   in Python and `bdl_recipe`/`bdl_rerun_figure` in R.
 
+- Added one-call lookup. `bdl-find` prints a startup brief of current data and
+  files changed since registration; `bdl-find PCA cohort B` returns the best
+  matching records with exact data paths, script, params and entry point.
+  Native `find` in Python and R. [Agent setup](docs/FIND.md) covers making it
+  the first stop in Positron, VS Code, Codex and Claude Code.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

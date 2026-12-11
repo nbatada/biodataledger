@@ -1,5 +1,10 @@
 # Using BioDataLedger with an agent
 
+Start every chat with `bdl-find` (or `p.find()` / `p$find()` in a live session)
+and look up any analysis or figure with `bdl-find <plain words>` before
+searching files. Use the returned data path, script, params and entry point.
+[One-call lookup](../FIND.md).
+
 When asked where the project left off, run `bdl-resume` in the project root
 (or `bdl-resume "/path/to/project"`). In a designated live session, reuse the
 existing handle with `p.resume()` or `p$resume()`. Report the saved task and

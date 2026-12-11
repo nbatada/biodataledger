@@ -2,7 +2,7 @@
 
 BioDataLedger gives a fresh R or Python session the evidence behind a saved result. Ask an agent “Which table did this figure use?” and it can follow the figure to the exact recorded table revision, check the file and report what each row represents when that was recorded. The same links survive a change of agent or a restart.
 
-With the updated Python client, run `bdl-resume` in the project directory to read its saved next task.
+With the updated Python client, run `bdl-find` in the project directory for its current data, or `bdl-find PCA cohort B` for the exact data, script and params of that analysis in one call ([details](docs/FIND.md)). `bdl-resume` reads its saved next task.
 
 [Resume a project in a fresh chat](docs/RESUMING.md) · [Rerun a figure with a changed parameter](docs/RECIPES.md) · [Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
 
