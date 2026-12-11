@@ -204,6 +204,35 @@ prose stay in the task text. For an install
 without these methods, use the earlier-client procedure in the resume guide.
 [Resume a saved project](RESUMING.md).
 
+### checkpoint
+
+```text
+Python  p.checkpoint(step, objects={"dds": dds}, next_task=None, refs=None)
+R       p$checkpoint(step, objects = list(dds = dds), next_task = NULL, refs = NULL)
+```
+
+Record one completed analysis step and commit all pending edits in the same
+save. Each named object is written to `results/objects/NAME-DIGEST.pkl`
+(Python pickle) or `.rds` (R `saveRDS`) and registered as hashed DATA with role
+`session_object`. An object whose bytes match its latest checkpoint reuses that
+record. `next_task` and `refs` behave as in `save`. Returns the step, each
+object's name, ref and path, and the new registry revision. Names must be valid
+identifiers. Pass only objects created or changed in this step.
+
+### restore
+
+```text
+Python  p.restore(globals())
+R       p$restore()        # envir = globalenv()
+```
+
+Load the latest checkpointed object of each name for this language into the
+namespace, after verifying its SHA-256. Returns the names loaded. Nothing is
+recomputed. Objects that were never checkpointed are not restored.
+`bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
+`current_data`, `objects` and `restore_scripts` (`python` and `r` code, or null)
+to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
+
 ### set_next_task
 
 ```text

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added R and Python `checkpoint(step, objects, next_task)` and `restore()`. Each
+  checkpoint saves named objects as hashed files and commits the registry, so a
+  new chat can reload them with `bdl-resume --session` and its restore script.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.
