@@ -734,7 +734,8 @@ ProjectBundle <- local({
       mine <- state$records[seq_len(length(state$records) - base$records) + base$records]
       keys <- function(x) vapply(x, function(r) paste0(r$id, "@", r$revision), character(1))
       if (any(keys(mine) %in% keys(disk$records))) .fail(stale)
-      if (length(mine) && !identical(disk$project$figure_policy, base$fields$project$figure_policy)) .fail(paste(stale, "figure policy changed"))
+      changed <- length(mine) || !identical(state$current, base$fields$current)
+      for (guard in c("figure_policy", "authorities")) if (changed && !identical(disk$project[[guard]], base$fields$project[[guard]])) .fail(paste(stale, guard, "changed"))
       same <- function(x) vapply(Filter(function(r) identical(r$kind, "data") && !is.null(r$sha256), x), function(r) paste(r$role, r$locator$kind, r$locator$value, r$sha256), character(1))
       if (any(same(Filter(function(r) r$revision == 1L, mine)) %in% same(disk$records[seq_len(length(disk$records) - base$records) + base$records]))) .fail(paste(stale, "same file registered concurrently"))
       for (field in names(base$fields)) {

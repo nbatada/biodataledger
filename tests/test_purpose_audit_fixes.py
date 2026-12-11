@@ -77,9 +77,15 @@ class PurposeAuditFixTests(unittest.TestCase):
         guarded.require_approved_figures("renderers only")
         guarded.save()
         stale.register_figure("figure.svg", "plot", inputs=[self.d])
-        with self.assertRaisesRegex(BundleError, "figure policy changed"):
+        with self.assertRaisesRegex(BundleError, "figure_policy changed"):
             stale.save()
         self.assertTrue(stale.unsaved)
+        governed, selector = ProjectBundle.open(self.root), ProjectBundle.open(self.root)
+        governed.set_context({"authorities": ["external manifest"]})
+        governed.save()
+        selector.set_current(self.e, "other", "stale selection")
+        with self.assertRaisesRegex(BundleError, "authorities changed"):
+            selector.save()
 
 
 if __name__ == "__main__":
