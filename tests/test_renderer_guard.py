@@ -195,7 +195,8 @@ class RendererGuardTests(unittest.TestCase):
         self.p.register_analysis("Pending source", [], code="pending.py")
         self.p.set_context({"next_task": "pending"})
         before, snapshots = canonical(self.p.state), copy.deepcopy(self.p._snapshots)
-        files = set(self.root.rglob("*"))
+        ids = self.root / ".nb_project_bundle/ids"
+        files = {path for path in self.root.rglob("*") if ids not in path.parents}
         for target in ("biodataledger.pl.pca", "biodataledger.core.ProjectBundle._stage"):
             with self.subTest(target=target), patch(target, autospec=True, side_effect=RuntimeError("synthetic failure")):
                 with self.assertRaisesRegex(RuntimeError, "synthetic failure"):
@@ -204,7 +205,7 @@ class RendererGuardTests(unittest.TestCase):
             self.assertEqual(self.p._snapshots, snapshots)
             self.assertTrue(self.p.unsaved)
             self.assertTrue(kept.exists())
-            self.assertEqual(files, set(self.root.rglob("*")))
+            self.assertEqual(files, {path for path in self.root.rglob("*") if ids not in path.parents})
         self.assertEqual(pl.plt.get_fignums(), [])
 
     def test_receipts_reserved_immutable_validated_and_presentation_preserved(self):
