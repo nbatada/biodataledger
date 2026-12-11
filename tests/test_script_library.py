@@ -76,6 +76,16 @@ class ScriptLibraryTests(unittest.TestCase):
         current = run_script(self.p, "volcano", [self.de], outputs=[{"path": "v2.pdf", "kind": "figure", "type": "volcano"}], library=self.lib)
         self.assertEqual(self.p.get_analysis(current["receipt_ref"]).params["top_labels"], 20)
 
+    def test_script_runs_beyond_helper_search_limits(self):
+        minimal = 'PURPOSE = "plot"\nINPUTS = OUTPUTS = LIMITATIONS = "none"\nPARAMS = {}\n' \
+                  'def run(inputs, params, seeds, outputs):\n    open(outputs[0], "w").write("x")\n' \
+                  'def test(directory):\n    pass\n'
+        for name in ["plot_%02d" % i for i in range(24)] + ["plot"]:
+            (self.tmp / (name + ".py")).write_text(minimal)
+            publish(self.tmp / (name + ".py"), "initial", self.lib)
+        receipt = run_script(self.p, "plot", [], outputs=[{"path": "x.txt", "kind": "result"}], library=self.lib)
+        self.assertEqual(receipt["status"], "succeeded")
+
     def test_cli_lists_and_runs_by_purpose(self):
         self.p.set_current(self.de, "de_table", "DE table for plotting")
         self.p.save()
