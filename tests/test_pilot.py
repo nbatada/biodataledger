@@ -234,6 +234,8 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(agent["tool_output_chars"], {"search": 5})
         late = pilot.agent_log([str(log)], since="2026-11-25T10:00:01Z", until="2026-11-25T10:00:30Z")
         self.assertEqual((late["agent_seconds"], late["prompts"]), (9, 1))
+        straddle = pilot.agent_log([str(log)], since="2026-11-25T10:00:02.500Z", until="2026-11-25T10:00:04Z")
+        self.assertEqual((straddle["tool_calls"], straddle["tool_output_chars"]), ({}, {"search": 5}))
 
 
 if __name__ == "__main__": unittest.main()

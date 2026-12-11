@@ -525,7 +525,8 @@ def agent_log(logs, since=None, until=None):
             if str(path) in files:
                 continue
             files.append(str(path))
-            records = [r for r in _agent_records(path) if inside(r)]
+            every = _agent_records(path)
+            records = [r for r in every if inside(r)]
             if codex:
                 payloads = [(r.get("type"), r.get("payload") or {}) for r in records]
                 usage = [p["usage"] for kind, p in payloads if kind == "token_usage_record"] or [
@@ -535,32 +536,35 @@ def agent_log(logs, since=None, until=None):
                     responses += 1
                     for name in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"):
                         add(tokens, name, item.get(name, 0))
-                for kind, p in payloads:
+                for record in every:
+                    p = record.get("payload") or {}
                     if p.get("type") in ("custom_tool_call", "function_call", "local_shell_call"):
                         found = _codex_calls(p)
                         kinds[p.get("call_id")] = "bdl" if "bdl" in found else found[0]
-                        for name in found:
+                        for name in found if inside(record) else []:
                             add(calls, name, 1)
-                    elif p.get("type") in ("custom_tool_call_output", "function_call_output") and p.get("call_id") in kinds:
+                    elif p.get("type") in ("custom_tool_call_output", "function_call_output") and p.get(
+                            "call_id") in kinds and inside(record):
                         add(chars, kinds[p["call_id"]], len(str(p.get("output", ""))))
                 if index == 0:
-                    every = [r.get("payload") or {} for r in _agent_records(path)]
-                    ends = {p.get("turn_id"): p.get("completed_at") for p in every if p.get("type") == "task_complete"}
+                    loads = [r.get("payload") or {} for r in every]
+                    ends = {p.get("turn_id"): p.get("completed_at") for p in loads if p.get("type") == "task_complete"}
                     turns = [(p["started_at"], ends.get(p.get("turn_id")) or (high or datetime.now(timezone.utc)).timestamp())
-                             for p in every if p.get("type") == "task_started" and p.get("started_at") is not None]
+                             for p in loads if p.get("type") == "task_started" and p.get("started_at") is not None]
             elif index == 0:
-                turns = _claude_turns([r for r in _agent_records(path) if "timestamp" in r])
+                turns = _claude_turns([r for r in every if "timestamp" in r])
             if index == 0:
                 spans = [_overlap(begin, end, low, high) for begin, end in turns]
                 prompts, seconds = prompts + sum(1 for x in spans if x), seconds + sum(spans)
             if codex:
                 continue
             seen = set()
-            for record in records:
+            for record in every:
                 message = record.get("message") or {}
                 content = message.get("content")
                 blocks = content if isinstance(content, list) else []
-                if record.get("type") == "assistant" and message.get("id") not in seen:
+                counted = inside(record)
+                if counted and record.get("type") == "assistant" and message.get("id") not in seen:
                     seen.add(message.get("id"))
                     usage = message.get("usage") or {}
                     responses += 1
@@ -575,8 +579,9 @@ def agent_log(logs, since=None, until=None):
                         kind = (_command_kind(str((block.get("input") or {}).get("command", ""))) if name == "Bash"
                                 else "bdl" if _BDL.search(name) else _CLAUDE_KINDS.get(name, "other"))
                         kinds[block.get("id")] = kind
-                        add(calls, kind, 1)
-                    elif block.get("type") == "tool_result" and block.get("tool_use_id") in kinds:
+                        if counted:
+                            add(calls, kind, 1)
+                    elif counted and block.get("type") == "tool_result" and block.get("tool_use_id") in kinds:
                         add(chars, kinds[block["tool_use_id"]], len(json.dumps(block.get("content", ""))))
     return {"logs": files, "since": since, "until": until, "agent_seconds": seconds, "prompts": prompts,
             "model_responses": responses, "tokens": tokens, "tool_calls": calls, "tool_output_chars": chars}
