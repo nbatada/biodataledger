@@ -6,6 +6,43 @@ existing handle with `p.resume()` or `p$resume()`. Report the saved task and
 follow the project instructions for its wider scientific rationale.
 [Save and resume an agreed task, including options for earlier clients](../RESUMING.md).
 
+## Recover a file after an interruption
+
+If the ticket gives a filename, ask the loaded project for its registered DATA
+records. This also works for files without presentation tags:
+
+```python
+p.find_data(filename="takeaways.md")
+```
+
+Use the returned paths and roles to identify the intended file. If you know
+the project-relative path, narrow the lookup with
+`p.find_data(path="notes/takeaways.md")`. Check the total and continue with
+`next_offset` when needed. A known exact ref goes directly to `get_data` or
+`resolve_data(ref=..., verify="sha256")`.
+
+If the ticket asks you to **retain an ordinary file**, use the same operation
+on the first attempt and on a retry. In Python:
+
+```python
+note = p.ensure_data("notes/takeaways.md", role="takeaways")
+p.save_and_confirm()
+```
+
+In R:
+
+```r
+note <- p$ensure_data("notes/takeaways.md", role = "takeaways")
+p$save_and_confirm()
+```
+
+If the first save succeeded, an unchanged retry returns the existing exact ref.
+If the previous session ended before saving, the retry stages the file for the
+next save. Report conflicting bytes, declarations or multiple matches before
+choosing a record. For a previously retained analysis result, verify the chosen
+exact DATA ref and inspect its producer. Use `register_result` when intentionally
+retaining a new result or revising it.
+
 ## Trace a figure's plotting table
 
 For a saved task citing one figure, `bdl-resume --figure-table` returns the

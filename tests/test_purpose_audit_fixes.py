@@ -63,6 +63,13 @@ class PurposeAuditFixTests(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "stale state"):
             four.save()
         self.assertTrue(four.unsaved)
+        five, six = ProjectBundle.open(self.root), ProjectBundle.open(self.root)
+        five.ensure_data("y.csv", "shared")
+        six.ensure_data("y.csv", "shared")
+        five.save()
+        with self.assertRaisesRegex(BundleError, "same file registered concurrently"):
+            six.save()
+        self.assertEqual(ProjectBundle.open(self.root).ensure_data("y.csv", "shared")["id"], five.get_data(role="shared").ref["id"])
 
     def test_rebase_refuses_records_staged_under_an_older_figure_policy(self):
         (self.root / "figure.svg").write_text("<svg/>\n")
