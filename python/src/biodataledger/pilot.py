@@ -416,6 +416,9 @@ _KINDS = (("run", {"Rscript", "R", "python", "python3", "quarto", "snakemake", "
           ("read", {"cat", "head", "tail", "sed", "less", "wc", "awk", "jq", "file", "stat", "diff"}))
 _CLAUDE_KINDS = {"Grep": "search", "Glob": "search", "LS": "search", "Read": "read", "NotebookRead": "read",
                  "Edit": "edit", "MultiEdit": "edit", "Write": "edit", "NotebookEdit": "edit"}
+_TOOL_KINDS = {"apply_patch": "edit", "view_image": "read", "web__run": "web", "spawn_agent": "agents",
+               "wait_agent": "agents", "send_message": "agents", "followup_task": "agents", "wait": "agents",
+               "list_agents": "agents", "interrupt_agent": "agents"}
 _CMD = re.compile(r"""\bcmd\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""")
 
 
@@ -434,7 +437,8 @@ def _stamp(value):
 def _codex_calls(payload):
     if payload.get("type") == "custom_tool_call":
         commands = [json.loads(m) if m[0] == '"' else m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
-        return [_command_kind(c) for c in commands] or ["other"]
+        tools = re.findall(r"\btools\.(\w+)", payload.get("input", ""))
+        return [_command_kind(c) for c in commands] or [_TOOL_KINDS.get(t, "other") for t in tools[:1]] or ["other"]
     try:
         arguments = json.loads(payload.get("arguments") or "{}")
     except json.JSONDecodeError:
@@ -443,7 +447,8 @@ def _codex_calls(payload):
         payload.get("action") or {}).get("command")
     if command:
         return [_command_kind(command if isinstance(command, str) else " ".join(command))]
-    return ["bdl" if _BDL.search(payload.get("name", "")) else "other"]
+    name = payload.get("name", "")
+    return ["bdl" if _BDL.search(name) else _TOOL_KINDS.get(name, "other")]
 
 
 def _codex_family(path):

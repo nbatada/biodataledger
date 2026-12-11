@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added `bdl-pilot agent-log`. It reads Codex or Claude Code session logs and
+  records agent busy time, tokens and tool calls by kind (search, read, run, bdl)
+  on a ticket. `bdl-pilot-report` adds these columns and a paired baseline
+  versus BDL table showing net change after BDL's own overhead.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

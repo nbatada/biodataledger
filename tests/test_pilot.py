@@ -145,6 +145,10 @@ class PilotTests(unittest.TestCase):
              "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": call}},
             {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
              "payload": {"type": "custom_tool_call_output", "call_id": "c1", "output": "x" * 50}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
+             "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c2", "input": "await tools.apply_patch(p)"}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
+             "payload": {"type": "function_call", "name": "spawn_agent", "call_id": "c3", "arguments": "{}"}},
             {"timestamp": "2026-12-11T10:00:04.000Z", "type": "event_msg",
              "payload": {"type": "task_complete", "duration_ms": 4000}},
             {"timestamp": "2026-12-11T11:00:00.000Z", "type": "token_usage_record", "payload": {"usage": usage}}])
@@ -158,7 +162,8 @@ class PilotTests(unittest.TestCase):
         reading = pilot.agent_log([str(day / "rollout-root.jsonl")], until="2026-12-11T10:30:00Z")
         self.assertEqual(reading["tokens"], {"input_tokens": 200, "cached_input_tokens": 80,
                                              "output_tokens": 14, "reasoning_output_tokens": 4})
-        self.assertEqual(reading["tool_calls"], {"search": 1, "bdl": 1, "run": 1, "read": 1})
+        self.assertEqual(reading["tool_calls"], {"search": 1, "bdl": 1, "run": 1, "read": 1,
+                                                 "edit": 1, "agents": 1})
         self.assertEqual(reading["tool_output_chars"], {"bdl": 50})
         self.assertEqual((reading["agent_seconds"], reading["prompts"], reading["model_responses"]), (4, 1, 2))
         self.assertNotIn("secret", json.dumps(reading))

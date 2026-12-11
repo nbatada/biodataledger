@@ -104,6 +104,34 @@ results directory can be desirable if keeping plotting inputs avoids expensive
 recomputation. Logical file sizes do not measure physical disk allocation, total
 I/O or exclusive ownership by the ticket.
 
+## Count the agent's own work
+
+Ticket milestones show elapsed time. The agent's session log shows where that
+time and the tokens went. After the last delivery, point the ticket at the log:
+
+```sh
+bdl-pilot agent-log --path "$ticket" --log ~/.codex/sessions/2026/12/11/rollout-....jsonl
+```
+
+Codex rollouts and Claude Code transcripts (`~/.claude/projects/.../*.jsonl`) are
+read. Subagent logs are found automatically. Only records between `start` and the
+last `deliver` count. The ticket stores agent busy seconds, prompts, model
+responses, input, cached input and output tokens, and tool calls by kind:
+`search` (rg, grep, find, ls), `read` (cat, head, sed, tail), `run` (Rscript, R,
+python), `edit`, `bdl` (any bdl command or ProjectBundle use), `agents`, `web` and
+`other`. Command text is never stored. Run it again to replace the reading.
+Without `--path` it prints the reading for any window (`--since`, `--until`),
+which profiles past sessions.
+
+Kinds come from the program name, so `python -c` that only reads a file counts as
+`run`. Codex busy time is its own per-turn duration. Claude Code busy time runs
+from each typed prompt to the last record before the next one.
+
+BDL's cost is inside the BDL arm's numbers: its startup context, every `bdl` call
+and every character it returns are counted like any other work. The paired table
+in `pilot_report` therefore shows net change, after overhead, for agent time,
+tokens, search and read calls, and time to accepted delivery.
+
 ## Review card
 
 Put the revised figure or visual difference first. Keep the text below it short enough to support a decision.
