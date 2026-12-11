@@ -16,6 +16,11 @@ local({
   project$update_record(first$objects[[2L]]$ref, list(name = 'renamed'), 'metadata correction'); project$save()
   ProjectBundle$open(root)$restore(restored)
   stopifnot(identical(restored$n, 4L))
+  kept <- project$checkpoint('keep', list(m = 1L))
+  project$update_record(kept$objects[[1L]]$ref, list(status = 'inactive'), 'withdrawn')
+  project$checkpoint('keep again', list(m = 1L)); project$save()
+  ProjectBundle$open(root)$restore(restored)
+  stopifnot(identical(restored$m, 1L))
   cat('x', file = second$objects[[2L]]$path, append = TRUE)
   stopifnot(inherits(tryCatch(ProjectBundle$open(root)$restore(new.env()), error = identity), 'error'),
             inherits(tryCatch(project$checkpoint('bad', list(1)), error = identity), 'error'))

@@ -53,6 +53,14 @@ class CheckpointTests(unittest.TestCase):
         exec(self.session()["restore_scripts"]["python"], script)
         self.assertEqual((script["p"], script["pickle"]), ([2], 2))
 
+    def test_inactive_checkpoint_is_not_reused(self):
+        first = self.project.checkpoint("load", {"n": 3})["objects"][0]["ref"]
+        self.project.update_record(first, {"status": "inactive"}, "withdrawn")
+        self.project.checkpoint("reload", {"n": 3})
+        namespace = {}
+        ProjectBundle.open(self.root).restore(namespace)
+        self.assertEqual(namespace["n"], 3)
+
     def test_changed_object_bytes_fail_restore(self):
         path = Path(self.project.checkpoint("load", {"n": 3})["objects"][0]["path"])
         path.write_bytes(path.read_bytes() + b"x")
