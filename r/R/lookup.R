@@ -51,6 +51,8 @@
     sources <- rec$details[[.figure_sources_key]]
     declared <- if (.sources_known(sources)) sources$rendering_inputs else NULL
     card["rendering_inputs"] <- list(if (is.null(declared)) NULL else .arr(lapply(declared, function(x) .lookup_input(root, state, x))))
+    selector <- if (.sources_known(sources)) sources$generating_code else NULL
+    card["generating_code"] <- list(if (is.null(selector)) NULL else .lookup_code(root, state, .record(state, selector$record)$code[[selector$index + 1L]]))
   }
   if (!is.null(source$details$execution_receipt)) card$entry_point <- source$details$execution_receipt$entry_point
   card
