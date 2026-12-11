@@ -92,15 +92,21 @@ class LookupTests(unittest.TestCase):
         table = p.register_data("table.csv", "plot_table", hash=True)
         (self.root / "plot.py").write_text("print(1)\n")
         drawer = p.register_analysis("draw", [table], code="plot.py")
+        (self.root / "helper.py").write_text("COLOR = 1\n")
+        helper = p.register_data("helper.py", "dependency", hash=True)
         p.register_figure("plot.png", "scatter", self.ana, figure_sources={"rendering_inputs": [table], "relationship": "declared",
-                                                                          "generating_code": {"record": drawer, "index": 0}})
+                                                                          "generating_code": {"record": drawer, "index": 0},
+                                                                          "dependencies": [{"path": "helper.py", "ref": helper}]})
         (self.root / "table.csv").unlink()
         card = p.find("scatter", limit=1)["items"][0]
         self.assertEqual(card["rendering_inputs"], [{"ref": "DATA-003@1", "path": str(self.root / "table.csv"), "file": "missing"}])
         self.assertEqual((card["generating_code"]["path"], card["generating_code"]["file"]), (str(self.root / "plot.py"), "match"))
+        (self.root / "helper.py").unlink()
+        self.assertEqual(p.find("scatter", limit=1)["items"][0]["dependencies"],
+                         [{"ref": "DATA-004@1", "path": str(self.root / "helper.py"), "file": "missing", "required_path": "helper.py"}])
         self.assertEqual([entry["path"] for entry in card["code"]], [str(self.root / "pca.py")])
         original = next(item for item in p.find("pca")["items"] if item["ref"] == self.fig)
-        self.assertEqual((original["rendering_inputs"], original["generating_code"], original["rendering_relationship"]), (None, None, "unknown"))
+        self.assertEqual((original["rendering_inputs"], original["generating_code"], original["rendering_relationship"], original["dependencies"]), (None, None, "unknown", None))
         self.assertEqual(card["rendering_relationship"], "declared")
         p.register_analysis("unknown inputs", None)
         p.register_analysis("no inputs", [])

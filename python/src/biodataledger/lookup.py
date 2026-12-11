@@ -83,6 +83,8 @@ def _card(project, rec, purposes):
         card["rendering_relationship"] = sources.get("relationship", "unknown") if recognized(sources) else "unknown"
         selector = sources.get("generating_code") if recognized(sources) else None
         card["generating_code"] = None if selector is None else _code(project, project._record(selector["record"])["code"][selector["index"]])
+        dependencies = sources.get("dependencies") if recognized(sources) else None
+        card["dependencies"] = None if dependencies is None else [dict(_input(project, item["ref"]), required_path=item["path"]) for item in dependencies]
     if "execution_receipt" in source["details"]:
         card["entry_point"] = source["details"]["execution_receipt"]["entry_point"]
         card["seeds"] = copy.deepcopy(source["details"]["execution_receipt"]["seeds"])

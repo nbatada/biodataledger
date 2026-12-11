@@ -43,6 +43,7 @@ newest. Each item is a card with everything needed to run it:
 | `inputs` | exact input refs, paths and file states; null when inputs were never recorded, `[]` when declared empty |
 | `rendering_inputs`, `rendering_relationship` | for figures, the recorded plotting tables with paths and file states (null when not recorded), and whether that link is `declared` or `unknown`; treat `unknown` tables as candidates, not confirmed |
 | `generating_code` | for figures, the declared plotting script (path, snapshot, file state), or null |
+| `dependencies` | for figures, declared files the script needs (`required_path`, exact ref, path, file state), or null |
 | `code` | script path, retained snapshot path, and `match`, `changed` or `missing` against the recorded SHA-256 |
 | `method`, `params` | as recorded on the analysis |
 | `entry_point`, `seeds` | the function `run_analysis` called and the seeds it passed, when the record came from a run |
