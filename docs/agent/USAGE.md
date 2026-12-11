@@ -6,6 +6,14 @@ existing handle with `p.resume()` or `p$resume()`. Report the saved task and
 follow the project instructions for its wider scientific rationale.
 [Save and resume an agreed task, including options for earlier clients](../RESUMING.md).
 
+## Change a figure
+
+For a font, legend, label or sample-exclusion change to a figure, run
+`bdl-recipe FIG-ID@REV` first. If it is rerunnable and the change is a recorded
+param, run `bdl-rerun FIG-ID@REV --set name=value` and report the new figure ref
+and `upstream_not_rerun`. Otherwise edit only the script the recipe names.
+[Figure recipes](../RECIPES.md).
+
 ## Trace a figure's plotting table
 
 For a saved task citing one figure, `bdl-resume --figure-table` returns the

@@ -4,7 +4,7 @@ BioDataLedger gives a fresh R or Python session the evidence behind a saved resu
 
 With the updated Python client, run `bdl-resume` in the project directory to read its saved next task.
 
-[Resume a project in a fresh chat](docs/RESUMING.md) · [Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
+[Resume a project in a fresh chat](docs/RESUMING.md) · [Rerun a figure with a changed parameter](docs/RECIPES.md) · [Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
 
 ## Install
 

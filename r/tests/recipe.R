@@ -1,0 +1,41 @@
+library(BioDataLedger)
+
+main <- function() {
+  root <- tempfile("recipe-"); dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  writeLines(c("sample,value", "S1,1", "S2,2", "S3,3"), file.path(root, "table.csv"))
+  writeLines(c(
+    "run <- function(inputs, params, seeds, outputs) {",
+    "  rows <- utils::read.csv(inputs[[1]])",
+    "  rows <- rows[!rows$sample %in% unlist(params$exclude), ]",
+    "  writeLines(jsonlite::toJSON(list(rows = rows$sample, params = params), auto_unbox = TRUE), outputs[[1]])",
+    "}"), file.path(root, "plot.R"))
+  p <- ProjectBundle$create("Recipe", root)
+  prep <- p$register_analysis("Prepare table", list(), method = "normalize")
+  table <- p$register_result("table.csv", prep, hash = TRUE)
+  template <- p$register_analysis("Plot", list(table), code = "plot.R", method = "scatter",
+                                  params = list(font_size = 10L, legend.position = "right", exclude = list()))
+  fig <- p$run_analysis(template, "run", list(list(path = "fig.json", kind = "figure", type = "scatter")))$outputs[[1]]$record_ref
+  info <- bdl_recipe(p, fig)
+  stopifnot(info$rerunnable, identical(info$language, "r"), identical(info$entry_point, "run"),
+            file.exists(info$code$snapshot), length(info$upstream_not_rerun) == 1L,
+            identical(info$upstream_not_rerun[[1]]$id, prep$id))
+  writeLines("stop('edited source must not run')", file.path(root, "plot.R"))
+  out <- bdl_rerun_figure(p, fig, list(legend.position = "bottom", exclude = list("S2")))
+  written <- jsonlite::fromJSON(out$path, simplifyVector = FALSE)
+  stopifnot(identical(basename(out$path), "fig-r2.json"), identical(unlist(written$rows), c("S1", "S3")),
+            identical(written$params$legend.position, "bottom"), written$params$font_size == 10L,
+            !identical(out$figure_ref$id, fig$id))
+  again <- bdl_recipe(ProjectBundle$open(root), out$figure_ref)
+  stopifnot(identical(again$rerun_of$of$id, fig$id), again$template_ref$revision == 2L)
+  third <- bdl_rerun_figure(p, out$figure_ref, list(font_size = 14L))
+  stopifnot(identical(basename(third$path), "fig-r3.json"),
+            identical(jsonlite::fromJSON(third$path)$params$legend.position, "bottom"))
+  refused <- tryCatch(bdl_rerun_figure(p, fig, list(colour = "red")), error = conditionMessage)
+  stopifnot(startsWith(refused, "PARAM_NOT_EXPOSED: colour"))
+  writeLines("<svg/>", file.path(root, "manual.svg"))
+  manual <- p$register_figure("manual.svg", "scatter", analysis = template)
+  stopifnot(!bdl_recipe(p, manual)$rerunnable)
+}
+
+main()

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added figure recipes. `bdl-recipe FIG-012@1` returns a figure's stored code,
+  inputs, params and seeds in one call. `bdl-rerun FIG-012@1 --set name=value`
+  reruns a `run_analysis` figure's stored code with changed recorded params and
+  records the new figure linked to the old one. Native `recipe`/`rerun_figure`
+  in Python and `bdl_recipe`/`bdl_rerun_figure` in R.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.
