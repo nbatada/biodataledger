@@ -314,3 +314,13 @@ run the native shared-library examples in fresh synthetic workspaces. Record the
 capabilities and selected revision; do not claim that unrelated legacy integration was
 revalidated. Updating documentation does not update installed skills, libraries or live
 sessions automatically. Avoid changing an active scientific environment for this check.
+
+## Make a routine plot
+
+For a PCA, volcano, heatmap or QC violin, run `bdl-scripts` (or `bdl_scripts()` in R)
+before writing plotting code. If a script fits, run it with the project's data refs or
+current purposes, changing only listed params:
+`bdl-scripts run volcano --input DATA-003@1 --set p_cutoff=0.01 --out volcano.pdf`
+(`bdl_run_script(p, "volcano", list("DATA-003@1"), list(p_cutoff = 0.01))` in R).
+Do not open the library's files. Report the figure ref and script version.
+[Script library](../SCRIPT_LIBRARY.md).
