@@ -180,10 +180,15 @@ class PilotTests(unittest.TestCase):
         batch = {"type": "custom_tool_call", "input": 'await tools.exec_command({cmd:"rg x ."}); '
                  'await tools.apply_patch(p); await tools.view_image(i); await tools.exec_command({cmd: c})'}
         self.assertEqual(pilot._codex_calls(dict(batch, name="exec")), ["search", "other", "edit", "read"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": 'await tools.exec_command({cmd: "rg tools.apply_patch ."})'}), ["search"])
         self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "apply_patch", "input": "*** cmd: x"}), ["edit"])
         self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
                                              "input": r'tools.exec_command({cmd: "printf \x41"})'}), ["other"])
         self.assertNotIn("secret", json.dumps(reading))
+        twice = pilot.agent_log([str(day / "rollout-root.jsonl"), str(day / "rollout-child.jsonl")],
+                                until="2026-12-11T10:30:00Z")
+        self.assertEqual(twice["tokens"], reading["tokens"])
         copy = self.root / "session.jsonl"
         copy.write_text((day / "rollout-root.jsonl").read_text())
         self.write_log(day / "rollout-other.jsonl", [

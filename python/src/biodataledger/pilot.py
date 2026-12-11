@@ -438,7 +438,8 @@ def _stamp(value):
 def _codex_calls(payload):
     if payload.get("type") == "custom_tool_call" and payload.get("name") == "exec":
         commands = [m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
-        tools = re.findall(r"\btools\.(\w+)", payload.get("input", ""))
+        code = re.sub(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""", '""', payload.get("input", ""))
+        tools = re.findall(r"\btools\.(\w+)", code)
         unlisted = max(tools.count("exec_command") - len(commands), 0)
         return ([_command_kind(c) for c in commands] + ["other"] * unlisted +
                 [_TOOL_KINDS.get(t, "other") for t in tools if t != "exec_command"]) or ["other"]
@@ -512,8 +513,10 @@ def agent_log(logs, since=None, until=None):
         with log.open(encoding="utf-8") as handle:
             codex = json.loads(handle.readline() or "{}").get("type") == "session_meta"
         family = _codex_family(log) if codex else _claude_family(log)
-        files += [str(p) for p in family]
         for index, path in enumerate(family):
+            if str(path) in files:
+                continue
+            files.append(str(path))
             records = [r for r in _agent_records(path) if inside(r)]
             if codex:
                 payloads = [(r.get("type"), r.get("payload") or {}) for r in records]
