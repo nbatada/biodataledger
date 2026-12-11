@@ -14,7 +14,7 @@ run <- function(inputs, params, seeds, outputs) {
   groups <- sort(unique(cells[[p$group_by]])); summary <- list()
   plots <- lapply(unlist(p$metrics), function(metric) {
     part <- cells[!is.na(cells[[metric]]), , drop = FALSE]
-    plot <- BioDataLedger::bdl_pl_violin_qc(part, p$group_by, metric, metric, group_order = groups) +
+    plot <- BioDataLedger::bdl_pl_violin_qc(part, p$group_by, metric, metric, group_order = intersect(groups, part[[p$group_by]])) +
       ggplot2::theme(text = ggplot2::element_text(size = p$font_size), axis.text.x = ggplot2::element_text(angle = 90, hjust = 1))
     if (metric %in% unlist(p$log_scale)) plot <- plot + ggplot2::scale_y_log10()
     limits <- p$thresholds[[metric]]; low <- if (length(limits)) limits[[1L]] else NULL; high <- if (length(limits) > 1L) limits[[2L]] else NULL
@@ -33,12 +33,12 @@ run <- function(inputs, params, seeds, outputs) {
 
 test <- function(directory) {
   utils::write.csv(data.frame(sample_id = rep(c("A", "B", "C"), c(4, 4, 2)), total_counts = c(100, 200, 300, 5000, 150, 250, 350, 450, 1, 1),
-                              pct_counts_mt = c(1, 2, 30, 4, 1, 2, 3, 4, 50, 50)), file.path(directory, "obs.csv"), row.names = FALSE)
+                              pct_counts_mt = c(NA, NA, NA, NA, 1, 2, 3, 4, 50, 50)), file.path(directory, "obs.csv"), row.names = FALSE)
   out <- file.path(directory, c("q.pdf", "q.csv"))
   set <- list(metrics = list("total_counts", "pct_counts_mt"), ncol = 2L, exclude = list("C"),
               thresholds = list(total_counts = list(150, 1000), pct_counts_mt = list(NULL, 20)))
   run(list(file.path(directory, "obs.csv")), replace(PARAMS, names(set), set), NULL, as.list(out))
   table <- utils::read.csv(out[[2L]]); key <- paste(table$group, table$metric)
-  stopifnot(table$outside[key == "A total_counts"] == 2L, table$outside[key == "A pct_counts_mt"] == 1L,
+  stopifnot(table$outside[key == "A total_counts"] == 2L, table$n[key == "A pct_counts_mt"] == 0L,
             table$median[key == "B total_counts"] == 300, !"C" %in% table$group)
 }
