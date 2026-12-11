@@ -39,7 +39,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual((info["language"], info["entry_point"]), ("python", "run"))
         self.assertEqual(info["params"]["legend"], "right")
         self.assertTrue(Path(info["code"]["snapshot"]).is_file())
-        self.assertEqual(info["inputs"][0]["path"], str(self.root / "table.csv"))
+        self.assertEqual(Path(info["inputs"][0]["path"]).resolve(), (self.root / "table.csv").resolve())
         self.assertEqual(info["upstream_not_rerun"], [self.prep])
 
     def test_rerun_changes_only_given_params_and_links_new_figure(self):
