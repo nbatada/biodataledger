@@ -24,7 +24,8 @@
     path <- file.path(folder, sprintf("%s-%s.rds", name, substr(digest, 1L, 12L)))
     if (!file.rename(temp, path)) .fail("Cannot publish checkpoint object")
     previous <- latest[[name]]
-    ref <- if (!is.null(previous) && identical(previous$status, "active") && identical(previous$sha256, digest)) .make_ref(state, previous) else
+    ref <- if (!is.null(previous) && identical(previous$status, "active") && identical(previous$sha256, digest) &&
+                identical(previous$locator, list(kind = "project", value = paste0("results/objects/", basename(path))))) .make_ref(state, previous) else
       do.call(project$register_data, c(list(path, .checkpoint_key, name = name, hash = TRUE),
                                        stats::setNames(list(list(name = name, format = "rds")), .checkpoint_key)))
     list(name = name, ref = ref, path = path)
