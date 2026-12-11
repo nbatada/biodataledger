@@ -439,7 +439,9 @@ def _codex_calls(payload):
     if payload.get("type") == "custom_tool_call":
         commands = [json.loads(m) if m[0] == '"' else m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
         tools = re.findall(r"\btools\.(\w+)", payload.get("input", ""))
-        return [_command_kind(c) for c in commands] or [_TOOL_KINDS.get(t, "other") for t in tools[:1]] or ["other"]
+        unlisted = max(tools.count("exec_command") - len(commands), 0)
+        return ([_command_kind(c) for c in commands] + ["other"] * unlisted +
+                [_TOOL_KINDS.get(t, "other") for t in tools if t != "exec_command"]) or ["other"]
     try:
         arguments = json.loads(payload.get("arguments") or "{}")
     except json.JSONDecodeError:
@@ -470,6 +472,23 @@ def _codex_family(path):
 
 def _claude_family(path):
     return [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl"))
+
+
+def _overlap(begin, end, low, high):
+    begin, end = max(begin, low.timestamp() if low else begin), min(end, high.timestamp() if high else end)
+    return end - begin if end > begin else 0
+
+
+def _typed_prompt(record):
+    content = (record.get("message") or {}).get("content")
+    return record.get("type") == "user" and not record.get("isMeta") and not record.get("isSidechain") and (
+        isinstance(content, str) or any(b.get("type") == "text" for b in content or []))
+
+
+def _claude_turns(records):
+    starts = [i for i, r in enumerate(records) if _typed_prompt(r)] + [len(records)]
+    return [(_stamp(records[a]["timestamp"]).timestamp(), _stamp(records[b - 1]["timestamp"]).timestamp())
+            for a, b in zip(starts, starts[1:])]
 
 
 def _agent_records(path):
@@ -513,25 +532,20 @@ def agent_log(logs, since=None, until=None):
                 if index == 0:
                     every = [r.get("payload") or {} for r in _agent_records(path)]
                     ends = {p.get("turn_id"): p.get("completed_at") for p in every if p.get("type") == "task_complete"}
-                    for p in every:
-                        if p.get("type") == "task_started" and p.get("started_at") is not None:
-                            begin = max(p["started_at"], low.timestamp() if low else p["started_at"])
-                            end = ends.get(p.get("turn_id")) or (high or datetime.now(timezone.utc)).timestamp()
-                            end = min(end, high.timestamp()) if high else end
-                            if end > begin:
-                                prompts, seconds = prompts + 1, seconds + end - begin
+                    turns = [(p["started_at"], ends.get(p.get("turn_id")) or (high or datetime.now(timezone.utc)).timestamp())
+                             for p in every if p.get("type") == "task_started" and p.get("started_at") is not None]
+            elif index == 0:
+                turns = _claude_turns([r for r in _agent_records(path) if "timestamp" in r])
+            if index == 0:
+                spans = [_overlap(begin, end, low, high) for begin, end in turns]
+                prompts, seconds = prompts + sum(1 for x in spans if x), seconds + sum(spans)
+            if codex:
                 continue
-            seen, turn, last = set(), None, None
+            seen = set()
             for record in records:
                 message = record.get("message") or {}
                 content = message.get("content")
                 blocks = content if isinstance(content, list) else []
-                if record.get("type") == "user" and not record.get("isMeta") and not record.get("isSidechain") and (
-                        isinstance(content, str) or any(b.get("type") == "text" for b in blocks)):
-                    if index == 0:
-                        seconds += (_stamp(last) - _stamp(turn)).total_seconds() if turn else 0
-                        turn, prompts = record["timestamp"], prompts + 1
-                last = record["timestamp"]
                 if record.get("type") == "assistant" and message.get("id") not in seen:
                     seen.add(message.get("id"))
                     usage = message.get("usage") or {}
@@ -550,8 +564,6 @@ def agent_log(logs, since=None, until=None):
                         add(calls, kind, 1)
                     elif block.get("type") == "tool_result" and block.get("tool_use_id") in kinds:
                         add(chars, kinds[block["tool_use_id"]], len(json.dumps(block.get("content", ""))))
-            if index == 0 and turn:
-                seconds += (_stamp(last) - _stamp(turn)).total_seconds()
     return {"logs": files, "since": since, "until": until, "agent_seconds": seconds, "prompts": prompts,
             "model_responses": responses, "tokens": tokens, "tool_calls": calls, "tool_output_chars": chars}
 

@@ -177,6 +177,9 @@ class PilotTests(unittest.TestCase):
                               ("Rscript x.R > /tmp/bdl-out", "run"), ("python -m biodataledger.resume", "bdl"),
                               ("Rscript -e 'library(biodataledger)'", "bdl"), ("cd p && bdl-recipe F1", "bdl")]:
             self.assertEqual(pilot._command_kind(command), kind)
+        batch = {"type": "custom_tool_call", "input": 'await tools.exec_command({cmd:"rg x ."}); '
+                 'await tools.apply_patch(p); await tools.view_image(i); await tools.exec_command({cmd: c})'}
+        self.assertEqual(pilot._codex_calls(batch), ["search", "other", "edit", "read"])
         self.assertNotIn("secret", json.dumps(reading))
 
     def test_agent_log_reads_claude_code_and_records_into_ticket_window(self):
@@ -209,6 +212,8 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(agent["tokens"], {"input_tokens": 300, "cached_input_tokens": 270, "output_tokens": 9})
         self.assertEqual(agent["tool_calls"], {"search": 1, "bdl": 1})
         self.assertEqual(agent["tool_output_chars"], {"search": 5})
+        late = pilot.agent_log([str(log)], since="2026-11-25T10:00:01Z", until="2026-11-25T10:00:30Z")
+        self.assertEqual((late["agent_seconds"], late["prompts"]), (9, 1))
 
 
 if __name__ == "__main__": unittest.main()
