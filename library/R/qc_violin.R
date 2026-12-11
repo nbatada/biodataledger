@@ -8,8 +8,8 @@ PARAMS <- list(group_by = "sample_id", metrics = list("n_genes_by_counts", "tota
 
 run <- function(inputs, params, seeds, outputs) {
   p <- params
-  cells <- utils::read.delim(inputs[[1L]], sep = if (grepl("\\.(tsv|txt)$", inputs[[1L]])) "\t" else ",", check.names = FALSE)
-  cells[[p$group_by]] <- as.character(cells[[p$group_by]])
+  cells <- utils::read.delim(inputs[[1L]], sep = if (grepl("\\.(tsv|txt)$", inputs[[1L]])) "\t" else ",", check.names = FALSE,
+                             colClasses = stats::setNames("character", p$group_by))
   cells <- cells[!cells[[p$group_by]] %in% unlist(p$exclude), , drop = FALSE]
   groups <- sort(unique(cells[[p$group_by]])); summary <- list()
   plots <- lapply(unlist(p$metrics), function(metric) {

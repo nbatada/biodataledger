@@ -14,8 +14,7 @@ def run(inputs, params, seeds, outputs):
     import matplotlib.pyplot as plt
     from biodataledger import pl
     p = params
-    cells = pd.read_csv(inputs[0], sep="\t" if inputs[0].endswith((".tsv", ".txt")) else ",")
-    cells[p["group_by"]] = cells[p["group_by"]].astype(str)
+    cells = pd.read_csv(inputs[0], sep="\t" if inputs[0].endswith((".tsv", ".txt")) else ",", dtype={p["group_by"]: str})
     cells = cells[~cells[p["group_by"]].isin(p["exclude"])]
     groups = sorted(cells[p["group_by"]].unique())
     plt.rcParams.update({"font.size": p["font_size"]})
