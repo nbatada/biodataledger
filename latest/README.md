@@ -12,6 +12,6 @@ packageVersion("BioDataLedger")
 ```
 
 This is version **0.23.0**. It includes checkpoint recovery that shows the step behind each object, current-purpose lookup and rerunnable figures with declared plotting tables.
-Local installation requires the package dependencies. [Source commit 0f8b183](https://github.com/nbatada/biodataledger/commit/0f8b183eda923f9e59f2b5073b2df6f024402d78).
+Local installation requires the package dependencies. [Source commit f81df97](https://github.com/nbatada/biodataledger/commit/f81df97895a23015ffbffb0c83e8e57cfc284c12).
 
-Archive SHA-256: `85034aec315843cd7671241331d8244c691022fd9c2eb7290cff7a86da409a44`.
+Archive SHA-256: `a645a2285a53ca8cff7936cf0af24410bc487fee0faf6a8443a7bdbf5af7a0e9`.
