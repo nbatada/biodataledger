@@ -420,7 +420,7 @@ _CLAUDE_KINDS = {"Grep": "search", "Glob": "search", "LS": "search", "Read": "re
 _TOOL_KINDS = {"apply_patch": "edit", "view_image": "read", "web__run": "web", "spawn_agent": "agents",
                "wait_agent": "agents", "send_message": "agents", "followup_task": "agents", "wait": "agents",
                "list_agents": "agents", "interrupt_agent": "agents"}
-_CMD = re.compile(r"""\bcmd\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""")
+_CMD = re.compile(r"""(?:\bcmd|(["'])cmd\1)\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""")
 
 
 def _command_kind(command):
@@ -437,7 +437,7 @@ def _stamp(value):
 
 def _codex_calls(payload):
     if payload.get("type") == "custom_tool_call" and payload.get("name") == "exec":
-        commands = [m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
+        commands = [m[1][1:-1] for m in _CMD.findall(payload.get("input", ""))]
         code = re.sub(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""", '""', payload.get("input", ""))
         tools = re.findall(r"\btools\.(\w+)", code)
         unlisted = max(tools.count("exec_command") - len(commands), 0)

@@ -182,6 +182,8 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(pilot._codex_calls(dict(batch, name="exec")), ["search", "other", "edit", "read"])
         self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
                                              "input": 'await tools.exec_command({cmd: "rg tools.apply_patch ."})'}), ["search"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": 'await tools.exec_command({"cmd": "cat a"})'}), ["read"])
         self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "apply_patch", "input": "*** cmd: x"}), ["edit"])
         self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
                                              "input": r'tools.exec_command({cmd: "printf \x41"})'}), ["other"])
