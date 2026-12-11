@@ -213,7 +213,7 @@ R       p$checkpoint(step, objects = list(dds = dds), next_task = NULL, refs = N
 
 Record one completed analysis step and commit all pending edits in the same
 save. Each named object is written to `results/objects/NAME-DIGEST.pkl`
-(Python pickle) or `.rds` (R `saveRDS`) and registered as hashed DATA with role
+(Python pickle) or `.rds` (R `saveRDS`, uncompressed for write speed) and registered as hashed DATA with role
 `session_object`. An object whose bytes match its latest checkpoint reuses that
 record. `next_task` and `refs` behave as in `save`. Returns the step, each
 object's name, ref and path, and the new registry revision. Names must be valid

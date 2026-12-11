@@ -19,7 +19,7 @@
   latest <- .checkpoint_latest(state, "rds")
   kept <- lapply(names(objects), function(name) {
     temp <- tempfile("object-", tmpdir = folder)
-    saveRDS(objects[[name]], temp)
+    saveRDS(objects[[name]], temp, compress = FALSE)
     digest <- .hash(temp)
     path <- file.path(folder, sprintf("%s-%s.rds", name, substr(digest, 1L, 12L)))
     if (!file.rename(temp, path)) .fail("Cannot publish checkpoint object")
