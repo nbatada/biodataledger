@@ -239,11 +239,11 @@ since loading a pickle from another sender can run its code.
 `bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
 `current_data`, the latest (or `--checkpoint` selected) `checkpoint` and its task
 source, `checkpoint_status` (`cumulative` or `exact`), `objects` and
-`restore_scripts` (`python` and `r` code, or null). Each object lists
-`saved_at_step`, `saved_at_checkpoint` and `saved_at`: the step that first saved
-those bytes, or null for objects saved before 0.23.0. Check these before using
-objects from different steps together
-to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
+`restore_scripts` (`python` and `r` code, or null) to the resume report. Each
+object lists `saved_at_step`, `saved_at_checkpoint` and `saved_at`: the step
+that first saved those bytes, or null for objects saved before 0.23.0. Check
+these before using objects from different steps together. Withdrawn (inactive)
+objects are skipped. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
 
 ### set_next_task
 

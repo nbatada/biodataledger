@@ -41,8 +41,10 @@ when nobody has recorded its broader purpose.
 A dead chat loses its context and its R or Python console. Record each step as
 it finishes, so a new chat with an empty console can continue in one command.
 
-After each step, pass the step and any expensive objects it produced. Objects
-saved at earlier steps stay recoverable, so do not pass them again. This replaces
+After each step, pass the step and any expensive objects it created or changed.
+Objects saved at earlier steps and not changed since stay recoverable, so do not
+pass them again. An object changed in place must be passed again, or restore
+brings back its older copy. This replaces
 separate `register_data` and `save` calls and costs one call per step.
 
 ```r

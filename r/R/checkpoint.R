@@ -57,7 +57,8 @@
 }
 
 .checkpoint_records <- function(state, checkpoint_id) {
-  if (is.null(checkpoint_id)) return(.checkpoint_latest(state, "rds"))
+  if (is.null(checkpoint_id))
+    return(Filter(function(rec) identical(rec$status, "active"), .checkpoint_latest(state, "rds")))
   if (!.is_uuid(checkpoint_id)) .fail("checkpoint_id must be a UUID")
   for (entry in rev(state$history)) {
     if (!identical(entry$action, .checkpoint_manifest)) next

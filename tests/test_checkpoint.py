@@ -163,6 +163,13 @@ class CheckpointTests(unittest.TestCase):
         ProjectBundle.open(self.root).restore(namespace)
         self.assertEqual(namespace["n"], 3)
 
+    def test_withdrawn_object_does_not_block_restore(self):
+        withdrawn = self.project.checkpoint("keep", {"m": 1})["objects"][0]["ref"]
+        self.project.update_record(withdrawn, {"status": "inactive"}, "withdrawn")
+        self.project.checkpoint("fit", {"dds": {"fit": 1}})
+        namespace = {}
+        self.assertEqual(ProjectBundle.open(self.root).restore(namespace), ["dds"])
+
     def test_relocated_checkpoint_is_not_reused(self):
         first = self.project.checkpoint("load", {"n": 3})["objects"][0]
         moved = self.root / "moved.pkl"

@@ -117,7 +117,7 @@ def _saved_at(steps):
 
 def _objects(project, selected, status, steps):
     if status == "cumulative":
-        entries = _latest(project).items()
+        entries = [(key, rec) for key, rec in _latest(project).items() if rec["status"] == "active"]
     else:
         entries = []
         names = set()
