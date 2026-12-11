@@ -29,7 +29,8 @@ bdl_scripts <- function(library = NULL, language = NULL) {
 
 bdl_run_script <- function(project, name, inputs, params = list(), outputs = NULL, seeds = NULL, library = NULL) {
   parts <- strsplit(name, "@", fixed = TRUE)[[1L]]; name <- parts[[1L]]
-  root <- .bdl_lib_root(library); lib <- .bdl_lib_state(root)
+  root <- .bdl_lib_root(library); raw <- .read_bounded(file.path(root, ".nb_project_bundle", "project.json"), .metadata_limit, "Library registry exceeds limit")
+  lib <- .validate(.parse_json_bytes(raw))
   found <- .bdl_lib_scripts(lib, "R")[[paste(name, "R")]]
   if (is.null(found)) .fail(paste0("SCRIPT_NOT_FOUND: ", name, " (R); list with bdl_scripts()"))
   rec <- found$rec; h <- found$helper
@@ -40,10 +41,8 @@ bdl_run_script <- function(project, name, inputs, params = list(), outputs = NUL
   defaults <- jsonlite::fromJSON(h$contract$parameters, simplifyVector = FALSE)
   unknown <- sort(setdiff(names(params), names(defaults)))
   if (length(unknown)) .fail(paste0("PARAM_NOT_EXPOSED: ", paste(unknown, collapse = ", "), "; params: ", paste(sort(names(defaults)), collapse = ", ")))
-  report <- project$find_helpers(name, language = "R", limit = 20L, sources = list(root))
-  card <- Filter(function(x) identical(x$ref$id, rec$id) && isFALSE(x$source_project$current), report$helpers)[[1L]]
-  card$ref$revision <- rec$revision
-  helper <- project$register_helper_from(card)
+  helper <- project$register_helper_from(list(ref = .make_ref(lib, rec), source_project = list(id = lib$project$id, location = root, current = FALSE),
+                                               snapshot = list(revision = lib$state_revision, sha256 = .hash_raw(raw), imported = lib$imported)))
   project$save_and_confirm()
   snapshot <- project$get_helper(helper, verify = "snapshot")$verification
   if (!identical(snapshot$status, "pass")) .fail("retained script snapshot failed verification")

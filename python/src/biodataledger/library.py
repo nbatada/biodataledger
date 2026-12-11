@@ -50,8 +50,8 @@ def _resolve_input(project, value):
 
 def run_script(project, name, inputs, params=None, outputs=None, seeds=None, library=None):
     name, _, pinned = name.partition("@")
-    root = _library(library)
-    lib = ProjectBundle.open(root)
+    root, state, sha = project._foreign_helper_state(_library(library))
+    lib = ProjectBundle(root, state, sha)
     found = _scripts(lib, "Python").get((name, "Python"))
     require(found, "SCRIPT_NOT_FOUND: " + name + " (Python); list with bdl-scripts")
     rec, descriptor = found
@@ -62,14 +62,12 @@ def run_script(project, name, inputs, params=None, outputs=None, seeds=None, lib
     params = params or {}
     unknown = sorted(set(params) - set(defaults))
     require(not unknown, "PARAM_NOT_EXPOSED: " + ", ".join(unknown) + "; params: " + ", ".join(sorted(defaults)))
-    report = project.find_helpers(name, language="Python", limit=20, sources=[str(root)])
-    card = next(card for card in report["helpers"] if card["ref"]["id"] == rec["id"] and not card["source_project"]["current"])
-    card = dict(card, ref=dict(card["ref"], revision=rec["revision"]))
-    helper = project.register_helper_from(card)
+    helper = project.register_helper_from({"ref": lib._ref(rec), "source_project": {"id": state["project"]["id"], "location": str(root), "current": False},
+                                           "snapshot": {"revision": state["state_revision"], "sha256": sha, "imported": state["imported"]}})
     project.save_and_confirm()
     snapshot = project.get_helper(helper, verify="snapshot")["verification"]
     require(snapshot["status"] == "pass", "retained script snapshot failed verification")
-    version = card["ref"]["revision"]
+    version = rec["revision"]
     analysis = project.register_analysis("%s@%d" % (name, version), [_resolve_input(project, x) for x in inputs],
                                          code=snapshot["files"][0]["path"], method="%s@%d" % (name, version),
                                          params=dict(defaults, **params), helper_refs=[helper])
