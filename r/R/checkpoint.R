@@ -35,6 +35,7 @@
   list(step = step, objects = kept, state_revision = saved$state_revision)
 }
 .checkpoint_restore <- function(state, resolve_data, envir) {
+  if (isTRUE(state$imported)) .fail("IMPORTED_OBJECTS: restore loads only objects checkpointed in this project, not an imported archive")
   latest <- .checkpoint_latest(state, "rds")
   for (name in names(latest))
     assign(name, readRDS(resolve_data(ref = .make_ref(state, latest[[name]]), verify = "sha256")$path), envir = envir)
