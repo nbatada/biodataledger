@@ -80,6 +80,7 @@ def _card(project, rec, purposes):
         sources = rec["details"].get(KEY)
         declared = sources.get("rendering_inputs") if recognized(sources) else None
         card["rendering_inputs"] = None if declared is None else [_input(project, ref) for ref in declared]
+        card["rendering_relationship"] = sources.get("relationship", "unknown") if recognized(sources) else "unknown"
         selector = sources.get("generating_code") if recognized(sources) else None
         card["generating_code"] = None if selector is None else _code(project, project._record(selector["record"])["code"][selector["index"]])
     if "execution_receipt" in source["details"]:

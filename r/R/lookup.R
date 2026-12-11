@@ -51,6 +51,7 @@
     sources <- rec$details[[.figure_sources_key]]
     declared <- if (.sources_known(sources)) sources$rendering_inputs else NULL
     card["rendering_inputs"] <- list(if (is.null(declared)) NULL else .arr(lapply(declared, function(x) .lookup_input(root, state, x))))
+    card$rendering_relationship <- if (.sources_known(sources) && !is.null(sources$relationship)) sources$relationship else "unknown"
     selector <- if (.sources_known(sources)) sources$generating_code else NULL
     card["generating_code"] <- list(if (is.null(selector)) NULL else .lookup_code(root, state, .record(state, selector$record)$code[[selector$index + 1L]]))
   }
