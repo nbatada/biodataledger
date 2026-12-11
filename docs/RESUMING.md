@@ -36,6 +36,36 @@ scientific question and rationale when needed. Opening a BDL registry from a
 path reads saved registry metadata. A project can have a saved next task even
 when nobody has recorded its broader purpose.
 
+## Resume after a crashed chat
+
+A dead chat loses its context and its R or Python console. Record each step as
+it finishes, so a new chat with an empty console can continue in one command.
+
+After each step, pass the step and any expensive objects it produced. This
+replaces separate `register_data` and `save` calls and costs one call per step.
+
+```r
+p$checkpoint("Ran DESeq on the approved cohort", objects = list(dds = dds, res = res),
+             next_task = "Volcano plot of res with padj < 0.05")
+```
+
+```python
+p.checkpoint("Filtered low-count genes", objects={"counts": counts}, next_task="Normalize counts")
+```
+
+In the new chat run:
+
+```sh
+bdl-resume --session
+```
+
+The JSON adds the last five steps, current data, saved objects and a restore
+script for each language. Run the script in the console, or call
+`ProjectBundle$open(project_dir)$restore()` in R or
+`ProjectBundle.open(project_dir).restore(globals())` in Python. Each object is
+reloaded from its file after its SHA-256 is verified. Objects kept only in
+memory are lost with the console and must be recomputed.
+
 ## Retrieve the figure's verified plotting table
 
 If the saved task cites one exact figure and asks about its plotting table, run

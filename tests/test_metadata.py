@@ -115,10 +115,10 @@ class MetadataTests(unittest.TestCase):
         snapshot = second.get_data(metadata).path
         first.set_context({"next_task": "other writer"})
         first.save()
-        with self.assertRaises(BundleError):
-            second.save()
+        second.save()
         self.assertTrue(snapshot.is_file())
-        self.assertTrue(second.unsaved)
+        self.assertFalse(second.unsaved)
+        self.assertEqual(ProjectBundle.open(self.root).resume()["next_task"], "other writer")
 
     def test_relative_path_latest_revision_and_single_check_read(self):
         (self.root / "relative.csv").write_text("sample,patient\n001,P1\n", encoding="utf-8")

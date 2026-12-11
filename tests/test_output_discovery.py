@@ -210,7 +210,7 @@ class OutputDiscoveryTests(unittest.TestCase):
         new_data = p.update_record(data, {"path": "samples.csv"}, "Record a different file revision")
         with self.assertRaisesRegex(BundleError, "missing"):
             p.output_name(new_data)
-        unhashed = self.tag(p.register_data("samples.csv", "artifact"))
+        unhashed = self.tag(p.register_data("samples.csv", "artifact", hash=False))
         with self.assertRaisesRegex(BundleError, "MISSING_DIGEST"):
             p.export_named_output(unhashed, self.export_dir)
 

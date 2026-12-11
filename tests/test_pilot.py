@@ -129,5 +129,113 @@ class PilotTests(unittest.TestCase):
         self.assertNotIn("rss_bytes", event)
         self.assertIn("reason", event)
 
+    def write_log(self, path, records):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    def test_agent_log_reads_codex_rollout_and_subagents_without_command_text(self):
+        day = self.root / "sessions" / "2026" / "12" / "11"
+        start = pilot._stamp("2026-12-11T10:00:00Z").timestamp()
+        usage = {"input_tokens": 100, "cached_input_tokens": 40, "output_tokens": 7, "reasoning_output_tokens": 2}
+        call = 'await Promise.allSettled([tools.exec_command({cmd:"cd /p && rg -n secret . | head"}),' \
+               'tools.exec_command({cmd:"bdl-resume"}),tools.exec_command({cmd:"Rscript fig.R"})])'
+        self.write_log(day / "rollout-root.jsonl", [
+            {"timestamp": "2026-12-11T10:00:00.000Z", "type": "session_meta", "payload": {"id": "root"}},
+            {"timestamp": "2026-12-11T10:00:00.000Z", "type": "event_msg",
+             "payload": {"type": "task_started", "turn_id": "a", "started_at": start}},
+            {"timestamp": "2026-12-11T10:00:01.000Z", "type": "token_usage_record", "payload": {"usage": usage}},
+            {"timestamp": "2026-12-11T10:00:02.000Z", "type": "response_item",
+             "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": call}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
+             "payload": {"type": "custom_tool_call_output", "call_id": "c1", "output": "x" * 50}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
+             "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c2", "input": "await tools.apply_patch(p)"}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "response_item",
+             "payload": {"type": "function_call", "name": "spawn_agent", "call_id": "c3", "arguments": "{}"}},
+            {"timestamp": "2026-12-11T10:00:04.000Z", "type": "event_msg",
+             "payload": {"type": "task_complete", "turn_id": "a", "completed_at": start + 4}},
+            {"timestamp": "2026-12-11T10:29:58.000Z", "type": "event_msg",
+             "payload": {"type": "task_started", "turn_id": "b", "started_at": start + 1798}},
+            {"timestamp": "2026-12-11T11:00:00.000Z", "type": "token_usage_record", "payload": {"usage": usage}},
+            {"timestamp": "2026-12-11T11:00:00.000Z", "type": "event_msg",
+             "payload": {"type": "task_complete", "turn_id": "b", "completed_at": start + 3600}}])
+        self.write_log(day / "rollout-child.jsonl", [
+            {"timestamp": "2026-12-11T10:00:01.000Z", "type": "session_meta", "payload": {"id": "kid", "parent_thread_id": "root"}},
+            {"timestamp": "2026-12-11T10:00:02.000Z", "type": "token_usage_record", "payload": {"usage": usage}},
+            {"timestamp": "2026-12-11T10:00:02.000Z", "type": "response_item", "payload": {
+                "type": "function_call", "name": "exec_command", "call_id": "k1", "arguments": json.dumps({"cmd": "cat a.csv"})}},
+            {"timestamp": "2026-12-11T10:00:03.000Z", "type": "event_msg",
+             "payload": {"type": "task_complete", "turn_id": "k", "completed_at": start + 3}}])
+        reading = pilot.agent_log([str(day / "rollout-root.jsonl")], until="2026-12-11T10:30:00Z")
+        self.assertEqual(reading["tokens"], {"input_tokens": 200, "cached_input_tokens": 80,
+                                             "output_tokens": 14, "reasoning_output_tokens": 4})
+        self.assertEqual(reading["tool_calls"], {"search": 1, "bdl": 1, "run": 1, "read": 1,
+                                                 "edit": 1, "agents": 1})
+        self.assertEqual(reading["tool_output_chars"], {"bdl": 50})
+        self.assertEqual((reading["agent_seconds"], reading["prompts"], reading["model_responses"]), (6, 2, 2))
+        for command, kind in [("rg ProjectBundle .", "search"), ("cat /w/biodataledger/README.md", "read"),
+                              ("Rscript x.R > /tmp/bdl-out", "run"), ("python -m biodataledger.resume", "bdl"),
+                              ("Rscript -e 'library(biodataledger)'", "bdl"), ("cd p && bdl-recipe F1", "bdl")]:
+            self.assertEqual(pilot._command_kind(command), kind)
+        batch = {"type": "custom_tool_call", "input": 'await tools.exec_command({cmd:"rg x ."}); '
+                 'await tools.apply_patch(p); await tools.view_image(i); await tools.exec_command({cmd: c})'}
+        self.assertEqual(pilot._codex_calls(dict(batch, name="exec")), ["search", "other", "edit", "read"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": 'await tools.exec_command({cmd: "rg tools.apply_patch ."})'}), ["search"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": 'await tools.exec_command({"cmd": "cat a"})'}), ["read"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "apply_patch", "input": "*** cmd: x"}), ["edit"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": r'tools.exec_command({cmd: "printf \x41"})'}), ["other"])
+        self.assertNotIn("secret", json.dumps(reading))
+        twice = pilot.agent_log([str(day / "rollout-root.jsonl"), str(day / "rollout-child.jsonl")],
+                                until="2026-12-11T10:30:00Z")
+        (day / "rollout-empty.jsonl").write_text("")
+        flipped = pilot.agent_log([str(day / "rollout-child.jsonl"), str(day / "rollout-root.jsonl")],
+                                  until="2026-12-11T10:30:00Z")
+        self.assertEqual(twice["tokens"], reading["tokens"])
+        self.assertEqual({k: flipped[k] for k in ("tokens", "agent_seconds", "prompts")},
+                         {k: reading[k] for k in ("tokens", "agent_seconds", "prompts")})
+        copy = self.root / "session.jsonl"
+        copy.write_text((day / "rollout-root.jsonl").read_text())
+        self.write_log(day / "rollout-other.jsonl", [
+            {"timestamp": "2026-12-11T10:00:00.000Z", "type": "session_meta", "payload": {"id": "other"}}])
+        self.assertEqual(pilot.agent_log([str(copy)])["logs"], [str(copy), str(day / "rollout-child.jsonl")])
+
+    def test_agent_log_reads_claude_code_and_records_into_ticket_window(self):
+        log = self.root / "session.jsonl"
+        usage = {"input_tokens": 5, "cache_read_input_tokens": 90, "cache_creation_input_tokens": 5, "output_tokens": 3}
+        def assistant(stamp, block):
+            return {"type": "assistant", "timestamp": stamp,
+                    "message": {"id": stamp, "usage": usage, "content": [block]}}
+        self.write_log(log, [
+            {"type": "user", "timestamp": "2026-11-25T10:00:00Z", "message": {"content": "redraw figure"}},
+            assistant("2026-11-25T10:00:02Z", {"type": "tool_use", "id": "t1", "name": "Grep", "input": {}}),
+            {"type": "user", "timestamp": "2026-11-25T10:00:03Z", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "abc"}]}},
+            assistant("2026-11-25T10:00:06Z", {"type": "tool_use", "id": "t2", "name": "Bash",
+                                               "input": {"command": "python -m biodataledger.resume"}}),
+            assistant("2026-11-25T10:00:10Z", {"type": "text", "text": "done"}),
+            {"type": "user", "timestamp": "2026-11-25T10:01:00Z", "message": {"content": "thanks"}},
+            assistant("2026-11-25T10:01:05Z", {"type": "text", "text": "ok"})])
+        stamps = ["2026-11-25T09:59:59Z", "2026-11-25T10:00:30Z", "2026-11-25T10:00:40Z", "2026-11-25T10:02:00Z"]
+        with patch.object(pilot, "_now", side_effect=stamps):
+            self.cli("start", "--path", str(self.path), "--ticket", "redraw", "--arm", "bdl")
+            self.cli("deliver", "--path", str(self.path))
+            self.cli("accept", "--path", str(self.path), "--decision", "accepted")
+            self.cli("agent-log", "--path", str(self.path), "--log", str(log))
+        self.cli("agent-log", "--path", str(self.path), "--log", str(log))
+        report = pilot.summary(self.path)
+        self.assertEqual(sum(e["kind"] == "agent_log" for e in report["events"]), 1)
+        agent = report["agent"]
+        self.assertEqual((agent["agent_seconds"], agent["prompts"], agent["model_responses"]), (10, 1, 3))
+        self.assertEqual(agent["tokens"], {"input_tokens": 300, "cached_input_tokens": 270, "output_tokens": 9})
+        self.assertEqual(agent["tool_calls"], {"search": 1, "bdl": 1})
+        self.assertEqual(agent["tool_output_chars"], {"search": 5})
+        late = pilot.agent_log([str(log)], since="2026-11-25T10:00:01Z", until="2026-11-25T10:00:30Z")
+        self.assertEqual((late["agent_seconds"], late["prompts"]), (9, 1))
+        straddle = pilot.agent_log([str(log)], since="2026-11-25T10:00:02.500Z", until="2026-11-25T10:00:04Z")
+        self.assertEqual((straddle["tool_calls"], straddle["tool_output_chars"]), ({}, {"search": 5}))
+
 
 if __name__ == "__main__": unittest.main()

@@ -127,7 +127,7 @@ See [agent operating guidance](agent/USAGE.md), [updating a running project](UPD
 | --- | --- |
 | [Project lifecycle and orientation](#project-lifecycle-and-orientation) | [`create`](#create), [`open`](#open), [`status`](#status), [`summary`](#summary), [`summary_text`](#summary_text), [`help`](#help), [`view`](#view), [`get_raw_dir`](#get_raw_dir), [`get_metadata_path`](#get_metadata_path), [`get_output_dir`](#get_output_dir) |
 | [Reusable helpers](#reusable-helpers-0200) | `register_helper`, `find_helpers`, `get_helper`; analysis `helper_refs` |
-| [Find and search](#find-and-search) | [`find_figures`](#find_figures), [`find_outputs`](#find_outputs), [`recent_figures`](#recent_figures), [`related_work`](#related_work) |
+| [Find and search](#find-and-search) | [`find`](#find), [`find_figures`](#find_figures), [`find_outputs`](#find_outputs), [`recent_figures`](#recent_figures), [`related_work`](#related_work) |
 | [Retrieve exact records and code](#retrieve-exact-records-and-code) | [`get_data`](#get_data), [`get_analysis`](#get_analysis), [`get_figure`](#get_figure), [`get_info`](#get_info), [`read_figure_source`](#read_figure_source) |
 | [Explicit verification](#explicit-verification) | [`resolve_data`](#resolve_data), [`resolve_figure`](#resolve_figure), [`check`](#check), [`check_context`](#check_context), [`check_design_metadata`](#check_design_metadata), [`check_object`](#check_object), [`check_result`](#check_result) |
 | [Register files and revise records](#register-files-and-revise-records) | [`register_data`](#register_data), [`register_analysis`](#register_analysis), [`register_figure`](#register_figure), [`save_figure`](#save_figure), [`register_result`](#register_result), [`update_record`](#update_record), [`set_current`](#set_current), [`set_context`](#set_context), [`set_data_scope`](#set_data_scope) |
@@ -147,7 +147,7 @@ The notation `<omitted>` below describes an internal Python default. Omit the ar
 
 Relative registered file paths resolve from the project root. Getters can return a resolved path before any availability or integrity check. Python file views use `pathlib.Path` and attribute access such as `data.path`. R views use path strings and list fields such as `data$path`. Structured reports and exact refs use Python dictionaries or R lists. Returned metadata is detached. Use the documented mutators to change project state.
 
-Metadata queries inspect the loaded registry. Some resolve local paths, while explicit checks can inspect filesystem metadata, stream file hashes, or read selected bytes as noted below. Registration records declarations, and an ordinary ANA or FIG reports execution as unknown with evidence `not_captured`. File integrity, declared inputs, observed wrapper execution, actual input use, and scientific approval are distinct claims. Writes are supported on tested local macOS filesystems. R registry creation, changed saves and imports require macOS. Some staging methods can create files before a later save rejects; this is not other-platform support. Python rejects Windows saves, and Linux writes are unqualified. Python exposes `from biodataledger import BundleError`, a `ValueError` subclass used for package validation. R signals native error conditions. Filesystem and native execution errors can also surface. Keep the exact error and selector when a call fails.
+Metadata queries inspect the loaded registry. Some resolve local paths, while explicit checks can inspect filesystem metadata, stream file hashes, or read selected bytes as noted below. Registration records declarations, and an ordinary ANA or FIG reports execution as unknown with evidence `not_captured`. File integrity, declared inputs, observed wrapper execution, actual input use, and scientific approval are distinct claims. Writes are supported on tested local macOS filesystems. Python and R reject Windows writes; Linux writes are allowed but not CI-qualified. Named-output and viewer writes require macOS. Some staging methods can create files before a later save rejects. Python exposes `from biodataledger import BundleError`, a `ValueError` subclass used for package validation. R signals native error conditions. Filesystem and native execution errors can also surface. Keep the exact error and selector when a call fails.
 
 The short examples use `p` for a project handle and names such as `data_ref` and `figure_ref` for actual references returned by a writer or query. Names such as `input.csv` denote existing project files. For a complete paired workflow with real synthetic files, see the [retained input example](RETAINED_INPUTS.md) and the [lineage demo](LINEAGE_DEMO.md).
 
@@ -203,6 +203,39 @@ local exact record references on that line are interpreted. Ordinary mentions in
 prose stay in the task text. For an install
 without these methods, use the earlier-client procedure in the resume guide.
 [Resume a saved project](RESUMING.md).
+
+### checkpoint
+
+```text
+Python  p.checkpoint(step, objects={"dds": dds}, next_task=None, refs=None)
+R       p$checkpoint(step, objects = list(dds = dds), next_task = NULL, refs = NULL)
+```
+
+Record one completed analysis step and commit all pending edits in the same
+save. Each named object is written to `results/objects/NAME-DIGEST.pkl`
+(Python pickle) or `.rds` (R `saveRDS`, uncompressed for write speed) and registered as hashed DATA with role
+`session_object`. An object whose bytes match its latest checkpoint reuses that
+record. `next_task` and `refs` behave as in `save`. Returns the step, each
+object's name, ref and path, and the new registry revision. Names must be valid
+identifiers. Pass only objects created or changed in this step. Python refuses
+an object whose class or function is defined only in the console (`__main__`),
+because a new console could not load it.
+
+### restore
+
+```text
+Python  p.restore(globals())
+R       p$restore()        # envir = globalenv()
+```
+
+Load the latest checkpointed object of each name for this language into the
+namespace, after verifying its SHA-256. Returns the names loaded. Nothing is
+recomputed. Objects that were never checkpointed are not restored. An imported
+project refuses to restore, since loading a pickle from another sender can run
+its code.
+`bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
+`current_data`, `objects` and `restore_scripts` (`python` and `r` code, or null)
+to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
 
 ### set_next_task
 
@@ -316,6 +349,16 @@ Construct the path under `results/<kind>`. For example, call `p.get_output_dir("
 
 ## Find and search
 
+### find
+
+```text
+Python  p.find(query=None, limit=5)
+R       p$find(query = NULL, limit = 5L)
+CLI     bdl-find [QUERY ...] [--limit N] [--project DIR]
+```
+
+Without a query, returns a startup brief capped at 2048 UTF-8 bytes: project name (80 bytes), purpose and next task (300 UTF-8 bytes each), one card per current dataset, and up to 10 registered files whose cheap size and modification-time check shows `missing`, `changed` or `modified_after_record`. With a query, ranks the latest active data, analysis and figure records (typed helpers and run receipts excluded) by matched words, then figure, analysis, data, then newest, and returns up to `limit` (1 to 20) cards capped at 4096 UTF-8 bytes. Figure and analysis cards carry exact input refs and paths, method, params, declared figure plotting tables and script (`rendering_inputs`, `generating_code`), code paths with a SHA-256 check (`match`, `changed`, `missing`) and the `run_analysis` entry point when recorded. Read-only; data bytes are not hashed. See [one-call lookup](FIND.md).
+
 ### find_figures
 
 ```text
@@ -330,6 +373,9 @@ For agent use, supply `limit` from 1 to 20: `p.find_figures(query="sample QC", l
 Pass `next_offset` back as `offset` with the same query, type and limit on the unchanged loaded state; null means no later match remains. An exact identity too large for a page is omitted, never shortened; the offset advances and omission remains visible. `offset` is a nonnegative integer and requires `limit` unless zero. Reopening or changing the registry can change page membership; restart discovery after edits. This search includes figure and linked analysis text even without presentation tags; `find_outputs` has a different search scope.
 
 ### find_outputs
+
+For an exact DATA filename or path, use [find_data](#find_data). It also finds
+untagged files.
 
 ```text
 Python  p.find_outputs(topic=None, question=None, query=None, kind=None, document_id=None, limit=20, offset=0, historical=False)
@@ -497,14 +543,67 @@ Check an exact result DATA using its recorded embedding and membership declarati
 
 Register only saved files and known links. A writer normally returns an exact staged reference. Use that reference in later registrations and commit the batch explicitly. A file copy may already exist on disk before its registration is saved.
 
+### find_data
+
+```text
+Python  p.find_data(path=None, filename=None, historical=False, limit=20, offset=0)
+R       p$find_data(path = NULL, filename = NULL, historical = FALSE, limit = 20L, offset = 0L)
+```
+
+Supply exactly one selector. `filename` matches the complete basename;
+`path` matches the recorded file location. A project-relative path and its
+absolute spelling under the project root identify the same project file.
+Matching is case-sensitive. Use the recorded spelling for a path lookup.
+The search reads loaded DATA metadata, including
+untagged records, and works when the file itself is unavailable. Binding a
+record to a different file does not change its recorded locator.
+
+By default it searches the latest revision of each active DATA ID. Set
+`historical` to include earlier and inactive revisions. Each item includes the
+exact ref, locator, role, name and status. Use `total` and `next_offset` to page
+through matches on the same unchanged handle. Limits are 1–100. Two records can
+legitimately have the same filename or role. Verify the selected file with
+`resolve_data` before using its contents.
+
+### ensure_data
+
+```text
+Python  p.ensure_data(path, role, name=None, **details)
+R       p$ensure_data(path, role, name = NULL, ...)
+```
+
+Retain an ordinary local regular file across retries. Use its real path or
+the stored project-relative path from `find_data`. A symlink can change its
+target between sessions; use the real spelling for an absolute path. A new registration records its size
+and SHA-256 and returns a staged DATA ref. A retry returns the existing exact ref
+only after the file matches its recorded bytes and the declaration matches the
+requested path, role, name and details. A successful reuse stages no edit. Save
+new registrations at the usual checkpoint. A stale write still requires reopening
+and reconciliation.
+
+Changed bytes, missing verification evidence, ambiguous records and conflicting
+declarations require an explicit choice. An older unhashed record needs a
+reviewed baseline before its bytes can be verified on a retry. Inspect `find_data(..., historical=True)`
+(or `TRUE` in R) to see earlier records. To retire a confirmed accidental
+duplicate, inspect its links and current selections. Use `update_record` on its
+latest exact ref with status `inactive` and a reason, then save. Earlier refs
+and their links remain pinned to their original revisions.
+`register_data` still creates a new ID for an intentional separate declaration.
+
+The R implementation uses the host's `stat` command for file-identity checks.
+It rejects supplied declarations that its JSON writer cannot preserve on first
+registration. A successful reuse of a saved ref leaves the registry clean.
+When an older Python-created registry contains unusually precise numbers or
+empty object keys, an unrelated dirty R save can round or rename those values.
+
 ### register_data
 
 ```text
-Python  p.register_data(path, role, name=None, hash=False, **details)
-R       p$register_data(path, role, name = NULL, hash = FALSE, ...)
+Python  p.register_data(path, role, name=None, hash=None, **details)
+R       p$register_data(path, role, name = NULL, hash = NULL, ...)
 ```
 
-Register an existing path under a required role with an optional name and named metadata details. A local file records size. Request `hash=True` or `TRUE` when the revision will need strict verification. Hashing requires a local regular file. Python also accepts a URI string as an unresolved declaration. Use a local path for native R registration. URI locators already in a registry may remain unresolved for local reuse. The package does not fetch URI bytes. Example `p.register_data("input.csv", "input", hash=True)` or `p$register_data("input.csv", "input", hash=TRUE)`. Use `register_result` for a typed derived artifact.
+Register an existing path under a required role with an optional name and named metadata details. A local file records size and, by default, its SHA-256 so later strict verification works. Pass `hash=False` or `FALSE` to skip hashing; that revision then cannot pass strict verification. Explicit `hash=True` requires a local regular file. A relative path is project-relative; it is refused when the working directory holds a different file by that name, so pass an absolute path there. Python also accepts a URI string as an unresolved declaration. Use a local path for native R registration. URI locators already in a registry may remain unresolved for local reuse. The package does not fetch URI bytes. Example `p.register_data("input.csv", "input", hash=True)` or `p$register_data("input.csv", "input", hash=TRUE)`. Use `register_result` for a typed derived artifact.
 
 ### register_analysis
 
@@ -561,7 +660,7 @@ Python  p.update_record(ref, changes, reason)
 R       p$update_record(ref, changes, reason)
 ```
 
-Append a correction to an exact source revision with a nonblank reason. The returned revision follows the latest revision of that ID. Use named `changes` with fields appropriate to the record kind. Supported keys are `name`, `status`, `details`, `method`, `params`, `inputs`, `code`, `foreign_refs`, `path`, `design_ref`, `input_mode`, `analysis`, and `figure_sources`. Use full exact refs and the existing code descriptor format for analytical fields. Explicit code replacements capture requested snapshots before staging. A non-null snapshot must use `.nb_project_bundle/code/<sha256>`; null explicitly opts out of preservation. Missing, changed or oversized sources reject without staging the revision. Lifecycle/name-only edits leave the recorded code references unchanged. Opening an older registry does not reconstruct already missing snapshots; inspect `check(hashes=True)` / `check(hashes=TRUE)` and recover or revise those sources deliberately. Supplying `details` replaces that metadata object, so preserve existing fields needed by the record. A DATA/FIG path correction hashes the new file and drops prior presentation metadata. Old refs remain pinned and current pointers do not move. Protected fields and incompatible analytical overrides reject. Use dedicated writers for designs, result paths, preserved figures, scope, protocols, comparisons, and typed decision content. Example `p.update_record(data_ref, {"path": "input-v2.csv"}, "Corrected export")` or `p$update_record(data_ref, list(path="input-v2.csv"), "Corrected export")` for ordinary DATA. See [revision rules](RETAINED_INPUTS.md#revise-an-existing-input-or-result).
+Append a correction to an exact source revision with a nonblank reason. The returned revision follows the latest revision of that ID. Use named `changes` with fields appropriate to the record kind. Supported keys are `name`, `status`, `details`, `method`, `params`, `inputs`, `code`, `foreign_refs`, `path`, `design_ref`, `input_mode`, `analysis`, and `figure_sources`. Use full exact refs or `ID@revision` text for `inputs`, and the existing code descriptor format for analytical fields. Explicit code replacements capture requested snapshots before staging. A non-null snapshot must use `.nb_project_bundle/code/<sha256>`; null explicitly opts out of preservation. Missing, changed or oversized sources reject without staging the revision. Lifecycle/name-only edits leave the recorded code references unchanged. Opening an older registry does not reconstruct already missing snapshots; inspect `check(hashes=True)` / `check(hashes=TRUE)` and recover or revise those sources deliberately. Supplying `details` replaces that metadata object, so preserve existing fields needed by the record. A DATA/FIG path correction hashes the new file and drops prior presentation metadata. Old refs remain pinned and current pointers do not move. Protected fields and incompatible analytical overrides reject. Use dedicated writers for designs, result paths, preserved figures, scope, protocols, comparisons, and typed decision content. Example `p.update_record(data_ref, {"path": "input-v2.csv"}, "Corrected export")` or `p$update_record(data_ref, list(path="input-v2.csv"), "Corrected export")` for ordinary DATA. See [revision rules](RETAINED_INPUTS.md#revise-an-existing-input-or-result).
 
 ### set_current
 
@@ -884,7 +983,7 @@ R       p$save(next_task = NULL, refs = NULL)
 
 When supplied, `next_task` and optional exact `refs` use [set_next_task](#set_next_task) validation and join the existing pending batch. Supplying refs requires a task. With no arguments, the current task is preserved.
 
-Commit all staged registry changes and pending code snapshots. Returns `state_revision` and `transaction`. A dirty save acquires the writer lock and checks the full saved registry digest before publishing a new revision. A clean call returns the loaded revision and transaction without a freshness check. If a lock or stale-state error occurs, keep pending edits and any written files, then reconcile against a separately opened handle. Example `p.save()` or `p$save()`. Use the receipt below when reporting a durable write.
+Commit all staged registry changes and pending code snapshots. Returns `state_revision` and `transaction`. A dirty save acquires the writer lock, waiting up to 5 seconds for another writer, and checks the full saved registry digest before publishing a new revision. If another handle saved a newer revision first, the save merges: it appends this handle's new records and history to the saved registry and applies its project, current and binding changes key by key. New record IDs are reserved under `.nb_project_bundle/ids/`, so concurrent handles never mint the same ID. A real conflict, such as both handles revising the same record or setting the same key differently, or an out-of-band edit that kept the same revision, rejects with a stale-state error. A clean call returns the loaded revision and transaction without a freshness check. If a lock or stale-state error occurs, keep pending edits and any written files, then reconcile against a separately opened handle. Example `p.save()` or `p$save()`. Use the receipt below when reporting a durable write.
 
 ### save_and_confirm
 

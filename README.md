@@ -2,9 +2,9 @@
 
 BioDataLedger gives a fresh R or Python session the evidence behind a saved result. Ask an agent “Which table did this figure use?” and it can follow the figure to the exact recorded table revision, check the file and report what each row represents when that was recorded. The same links survive a change of agent or a restart.
 
-With the updated Python client, run `bdl-resume` in the project directory to read its saved next task.
+With the updated Python client, run `bdl-find` in the project directory for its current data, or `bdl-find PCA cohort B` for the exact data, script and params of that analysis in one call ([details](docs/FIND.md)). `bdl-resume` reads its saved next task.
 
-[Resume a project in a fresh chat](docs/RESUMING.md) · [Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
+[Resume a project in a fresh chat](docs/RESUMING.md) · [Rerun a figure with a changed parameter](docs/RECIPES.md) · [Trace a figure in one session](docs/agent/USAGE.md#trace-a-figures-plotting-table) · [Inspect an interrupted analysis](docs/agent/USAGE.md#inspect-a-restart-handoff)
 
 ## Install
 
@@ -15,7 +15,7 @@ install.packages(file.choose(), repos = NULL, type = "source")
 library(BioDataLedger)
 ```
 
-Select the downloaded file when prompted. This assumes the R dependencies are installed. R registry writes require macOS. [Upgrade an existing project](docs/UPDATING.md).
+Select the downloaded file when prompted. This assumes the R dependencies are installed. R registry writes work on macOS and Linux. [Upgrade an existing project](docs/UPDATING.md).
 
 ## Try it
 
@@ -41,4 +41,4 @@ bdl-pilot start --path "$HOME/bdl-ticket-pilot/T001.json" --ticket T001 --arm bd
 
 The timer works with Rscript or Python on macOS and Linux. [Copy the agent prompt and track the ticket through review](docs/TICKET_PILOT.md).
 
-[Agent guide](docs/agent/USAGE.md) · [Reusable functions](docs/HELPERS.md) · [Share a result](docs/SHARING.md) · [API reference](docs/API.md)
+[Agent guide](docs/agent/USAGE.md) · [Reusable functions](docs/HELPERS.md) · [Script library](docs/SCRIPT_LIBRARY.md) · [Share a result](docs/SHARING.md) · [API reference](docs/API.md)

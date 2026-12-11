@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- Added figure recipes. `bdl-recipe FIG-012@1` returns a figure's stored code,
+  inputs, params and seeds in one call. `bdl-rerun FIG-012@1 --set name=value`
+  reruns a `run_analysis` figure's stored code with changed recorded params and
+  records the new figure linked to the old one. Native `recipe`/`rerun_figure`
+  in Python and `bdl_recipe`/`bdl_rerun_figure` in R.
+
+- Added one-call lookup. `bdl-find` prints a startup brief of current data and
+  files changed since registration; `bdl-find PCA cohort B` returns the best
+  matching records with exact data paths, script, params and entry point.
+  Native `find` in Python and R. [Agent setup](docs/FIND.md) covers making it
+  the first stop in Positron, VS Code, Codex and Claude Code.
+
+- Added R and Python `checkpoint(step, objects, next_task)` and `restore()`. Each
+  checkpoint saves named objects as hashed files and commits the registry, so a
+  new chat can reload them with `bdl-resume --session` and its restore script.
+
+- Added a versioned script library (`bdl-scripts`, R `bdl_scripts`, `bdl_run_script`,
+  `bdl_publish_script`, `bdl_outdated_scripts`) with tested PCA, volcano, heatmap
+  and QC violin scripts in R and Python. Each figure records the script version.
+
+- Added `bdl-pilot agent-log`. It reads Codex or Claude Code session logs and
+  records agent busy time, tokens and tool calls by kind (search, read, run, bdl)
+  on a ticket. `bdl-pilot-report` adds these columns and a paired baseline
+  versus BDL table showing net change after BDL's own overhead.
+
+- Fixed five confirmed audit bugs in Python and R. `update_record` accepts
+  `ID@revision` text in `inputs` and rejects other text links before staging,
+  so one bad call no longer blocks every later save. `register_data` hashes
+  local files by default (`hash=False` opts out). A relative path that names a
+  different file in the working directory is refused instead of silently
+  recording the project-root file. R registry writes work on Linux. Concurrent
+  saves merge non-conflicting edits, record IDs are reserved on disk, and the
+  writer lock waits up to 5 seconds. A merge refuses a file another writer
+  registered concurrently with the same role and digest, so `ensure_data` retries
+  never create duplicates.
+
+- Added native R and Python `find_data` for filename or path lookup and
+  `ensure_data` for retrying plain file registration with SHA-256 verification.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

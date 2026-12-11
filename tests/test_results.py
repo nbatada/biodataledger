@@ -160,8 +160,9 @@ class ResultTests(unittest.TestCase):
         copied = self.p.get_data(ref=result).path
         stale.set_context({'next_task': 'another writer'})
         stale.save_and_confirm()
-        with self.assertRaises(BundleError): self.p.save_and_confirm()
-        self.assertTrue(self.p.unsaved)
+        self.p.save_and_confirm()
+        self.assertFalse(self.p.unsaved)
+        self.assertEqual(ProjectBundle.open(self.root).resume()['next_task'], 'another writer')
         self.assertTrue(copied.is_file())
         # A future optional contract remains readable; no automatic interpretation.
         raw = json.loads((self.root / '.nb_project_bundle/project.json').read_bytes())

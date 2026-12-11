@@ -62,7 +62,7 @@ if (action == "create") {
     old_hash(path)
   }
   assignInNamespace(".hash", blocked_hash, ns = "BioDataLedger")
-  d <- p$register_data("large.h5ad", "opaque")
+  d <- p$register_data("large.h5ad", "opaque", hash = FALSE)
   stopifnot(isTRUE(p$get_data(ref = d, check_files = TRUE)$available), is.null(p$get_data(ref = d, check_files = TRUE)$sha256))
   stopifnot(p$status(check_files = TRUE)$missing$checked >= 1)
   cat("NO-PAYLOAD-HASH")

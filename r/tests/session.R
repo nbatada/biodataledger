@@ -159,8 +159,10 @@ local({
   session$replace_data("analysis", data.frame(value = 2:4), 1L, "synthetic increment", function(x) TRUE)
   old_project <- session$project()
   pending <- old_project$register_data("input.rds", "pending", hash = TRUE)
+  old_project$set_next_task("pending task")
   external <- ProjectBundle$open(refresh_root)
   external$register_data("input.rds", "external", hash = TRUE)
+  external$set_next_task("external task")
   external$save()
   expect_error(old_project$save(), "Stale project state")
   expect_error(session$close(), "SESSION_UNSAVED")
@@ -183,7 +185,7 @@ local({
   }), "SESSION_BUSY")
   suppressMessages(untrace(".hash", where = asNamespace("BioDataLedger")))
   # Use this project's second DATA identity to reach the loader callback guard.
-  second_ref <- session$project()$get_data(ref = "DATA-002@1")$ref
+  second_ref <- session$project()$get_data(ref = "DATA-003@1")$ref
   expect_error(session$load_once("other", second_ref, function(path) {
     session$refresh_project("inside loader")
   }), "SESSION_BUSY")
@@ -236,6 +238,8 @@ local({
   pending_project <- session$project()
   collision_metadata <- session$info("analysis")
   external <- ProjectBundle$open(collision_root)
+  # Simulate a legacy writer that does not reserve record IDs.
+  unlink(file.path(collision_root, ".nb_project_bundle", "ids"), recursive = TRUE)
   committed_ref <- external$register_data("other.rds", "external", hash = TRUE)
   external$save()
   stopifnot(identical(colliding_ref, committed_ref))
