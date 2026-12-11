@@ -11,6 +11,7 @@ import tempfile
 import stat
 import time
 import math
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -57,7 +58,7 @@ def _check(ticket):
     if not ticket["events"] or not isinstance(ticket["events"][0], dict) or ticket["events"][0].get("kind") != "start":
         raise ValueError("pilot ticket must begin with start")
     if any(not isinstance(event, dict) or event.get("kind") not in {
-        "start", "locate", "deliver", "correct", "accept", "measure_started", "measure", "sample"}
+        "start", "locate", "deliver", "correct", "accept", "measure_started", "measure", "sample", "agent_log"}
            for event in ticket["events"]):
         raise ValueError("pilot ticket has an invalid event")
     for index, event in enumerate(ticket["events"]):
@@ -323,7 +324,8 @@ def summary(path, *, first_correct_delivery=None, review_evidence=None):
             "disk_scopes": disk_scopes,
             "first_delivery_evidence": deliveries[0].get("evidence", []) if deliveries else [],
             "max_observed_rss_bytes": max((e["rss_bytes"] for e in observed), default="unknown"),
-            "rss_note": "sampled observations only; not a process lifetime or true peak", "events": events}
+            "rss_note": "sampled observations only; not a process lifetime or true peak",
+            "agent": next((e for e in reversed(events) if e["kind"] == "agent_log"), "unknown"), "events": events}
 
 
 def measure(args):
@@ -407,6 +409,193 @@ def sample(args):
     _mutate(args.path, change)
 
 
+_BDL = re.compile(r"\bbdl[\w-]*|biodataledger|ProjectBundle")
+_BDL_CODE = re.compile(r"-m\s+biodataledger|(?:import|from)\s+biodataledger|library\(biodataledger|ProjectBundle\.|\bbdl_\w+\(")
+_KINDS = (("run", {"Rscript", "R", "python", "python3", "quarto", "snakemake", "nextflow"}),
+          ("edit", {"apply_patch"}),
+          ("search", {"rg", "grep", "find", "fd", "ls", "tree", "du", "locate"}),
+          ("read", {"cat", "head", "tail", "sed", "less", "wc", "awk", "jq", "file", "stat", "diff"}))
+_CLAUDE_KINDS = {"Grep": "search", "Glob": "search", "LS": "search", "Read": "read", "NotebookRead": "read",
+                 "Edit": "edit", "MultiEdit": "edit", "Write": "edit", "NotebookEdit": "edit"}
+_TOOL_KINDS = {"apply_patch": "edit", "view_image": "read", "web__run": "web", "spawn_agent": "agents",
+               "wait_agent": "agents", "send_message": "agents", "followup_task": "agents", "wait": "agents",
+               "list_agents": "agents", "interrupt_agent": "agents"}
+_CMD = re.compile(r"""(?:\bcmd|(["'])cmd\1)\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""")
+
+
+def _command_kind(command):
+    programs = {next((w for w in part.split() if "=" not in w), "").rsplit("/", 1)[-1]
+                for part in re.split(r"&&|\|\||[;|\n(]|\\n", command)}
+    if any(p.startswith("bdl") for p in programs) or programs & _KINDS[0][1] and _BDL_CODE.search(command):
+        return "bdl"
+    return next((kind for kind, names in _KINDS if programs & names), "other")
+
+
+def _stamp(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _codex_calls(payload):
+    if payload.get("type") == "custom_tool_call" and payload.get("name") == "exec":
+        commands = [m[1][1:-1] for m in _CMD.findall(payload.get("input", ""))]
+        code = re.sub(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""", '""', payload.get("input", ""))
+        tools = re.findall(r"\btools\.(\w+)", code)
+        unlisted = max(tools.count("exec_command") - len(commands), 0)
+        return ([_command_kind(c) for c in commands] + ["other"] * unlisted +
+                [_TOOL_KINDS.get(t, "other") for t in tools if t != "exec_command"]) or ["other"]
+    try:
+        arguments = json.loads(payload.get("arguments") or "{}")
+    except json.JSONDecodeError:
+        arguments = {}
+    command = (arguments.get("cmd") or arguments.get("command") if isinstance(arguments, dict) else None) or (
+        payload.get("action") or {}).get("command")
+    if command:
+        return [_command_kind(command if isinstance(command, str) else " ".join(command))]
+    name = payload.get("name", "")
+    return ["bdl" if _BDL.search(name) else _TOOL_KINDS.get(name, "other")]
+
+
+def _codex_family(path):
+    root = next((parent for parent in path.parents if parent.name == "sessions"), path.parent)
+    metas = {}
+    for candidate in root.rglob("rollout-*.jsonl"):
+        try:
+            with candidate.open(encoding="utf-8") as handle:
+                meta = json.loads(handle.readline()).get("payload", {})
+        except (OSError, ValueError, AttributeError):
+            continue
+        metas[candidate] = (meta.get("id"), meta.get("parent_thread_id"))
+    with path.open(encoding="utf-8") as handle:
+        ids = {json.loads(handle.readline()).get("payload", {}).get("id")}
+    family = [path]
+    while None not in ids:
+        children = [p for p, (own, parent) in metas.items() if parent in ids and own not in ids]
+        if not children:
+            return family
+        family += children
+        ids |= {metas[p][0] for p in children}
+    return family
+
+
+def _claude_family(path):
+    return [path] + sorted((path.parent / path.stem / "subagents").glob("*.jsonl"))
+
+
+def _overlap(begin, end, low, high):
+    begin, end = max(begin, low.timestamp() if low else begin), min(end, high.timestamp() if high else end)
+    return end - begin if end > begin else 0
+
+
+def _typed_prompt(record):
+    content = (record.get("message") or {}).get("content")
+    return record.get("type") == "user" and not record.get("isMeta") and not record.get("isSidechain") and (
+        isinstance(content, str) or any(b.get("type") == "text" for b in content or []))
+
+
+def _claude_turns(records):
+    starts = [i for i, r in enumerate(records) if _typed_prompt(r)] + [len(records)]
+    return [(_stamp(records[a]["timestamp"]).timestamp(), _stamp(records[b - 1]["timestamp"]).timestamp())
+            for a, b in zip(starts, starts[1:])]
+
+
+def _agent_records(path):
+    with path.open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def agent_log(logs, since=None, until=None):
+    """Read Codex or Claude Code session logs; counts commands by kind, never stores their text."""
+    low, high = (_stamp(since) if since else None), (_stamp(until) if until else None)
+    inside = lambda record: "timestamp" in record and (low is None or _stamp(record["timestamp"]) >= low) and (
+        high is None or _stamp(record["timestamp"]) <= high)
+    tokens, calls, chars, kinds = {}, {}, {}, {}
+    seconds, prompts, responses, files = 0.0, 0, 0, []
+    def add(store, name, value):
+        store[name] = store.get(name, 0) + value
+    families = []
+    for log in (Path(item).absolute() for item in logs):
+        with log.open(encoding="utf-8") as handle:
+            codex = json.loads(handle.readline() or "{}").get("type") == "session_meta"
+        families.append((codex, _codex_family(log) if codex else _claude_family(log)))
+    nested = {path for _, family in families for path in family[1:]}
+    for codex, family in families:
+        if family[0] in nested:
+            continue
+        for index, path in enumerate(family):
+            if str(path) in files:
+                continue
+            files.append(str(path))
+            every = _agent_records(path)
+            records = [r for r in every if inside(r)]
+            if codex:
+                payloads = [(r.get("type"), r.get("payload") or {}) for r in records]
+                usage = [p["usage"] for kind, p in payloads if kind == "token_usage_record"] or [
+                    p["info"]["last_token_usage"] for kind, p in payloads
+                    if p.get("type") == "token_count" and p.get("info")]
+                for item in usage:
+                    responses += 1
+                    for name in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens"):
+                        add(tokens, name, item.get(name, 0))
+                for record in every:
+                    p = record.get("payload") or {}
+                    if p.get("type") in ("custom_tool_call", "function_call", "local_shell_call"):
+                        found = _codex_calls(p)
+                        kinds[p.get("call_id")] = "bdl" if "bdl" in found else found[0]
+                        for name in found if inside(record) else []:
+                            add(calls, name, 1)
+                    elif p.get("type") in ("custom_tool_call_output", "function_call_output") and p.get(
+                            "call_id") in kinds and inside(record):
+                        add(chars, kinds[p["call_id"]], len(str(p.get("output", ""))))
+                if index == 0:
+                    loads = [r.get("payload") or {} for r in every]
+                    ends = {p.get("turn_id"): p.get("completed_at") for p in loads if p.get("type") == "task_complete"}
+                    turns = [(p["started_at"], ends.get(p.get("turn_id")) or (high or datetime.now(timezone.utc)).timestamp())
+                             for p in loads if p.get("type") == "task_started" and p.get("started_at") is not None]
+            elif index == 0:
+                turns = _claude_turns([r for r in every if "timestamp" in r])
+            if index == 0:
+                spans = [_overlap(begin, end, low, high) for begin, end in turns]
+                prompts, seconds = prompts + sum(1 for x in spans if x), seconds + sum(spans)
+            if codex:
+                continue
+            seen = set()
+            for record in every:
+                message = record.get("message") or {}
+                content = message.get("content")
+                blocks = content if isinstance(content, list) else []
+                counted = inside(record)
+                if counted and record.get("type") == "assistant" and message.get("id") not in seen:
+                    seen.add(message.get("id"))
+                    usage = message.get("usage") or {}
+                    responses += 1
+                    cached = usage.get("cache_read_input_tokens", 0)
+                    add(tokens, "input_tokens", usage.get("input_tokens", 0) + cached +
+                        usage.get("cache_creation_input_tokens", 0))
+                    add(tokens, "cached_input_tokens", cached)
+                    add(tokens, "output_tokens", usage.get("output_tokens", 0))
+                for block in blocks:
+                    if block.get("type") == "tool_use":
+                        name = block.get("name", "")
+                        kind = (_command_kind(str((block.get("input") or {}).get("command", ""))) if name == "Bash"
+                                else "bdl" if _BDL.search(name) else _CLAUDE_KINDS.get(name, "other"))
+                        kinds[block.get("id")] = kind
+                        if counted:
+                            add(calls, kind, 1)
+                    elif counted and block.get("type") == "tool_result" and block.get("tool_use_id") in kinds:
+                        add(chars, kinds[block["tool_use_id"]], len(json.dumps(block.get("content", ""))))
+    return {"logs": files, "since": since, "until": until, "agent_seconds": seconds, "prompts": prompts,
+            "model_responses": responses, "tokens": tokens, "tool_calls": calls, "tool_output_chars": chars}
+
+
+def record_agent_log(args):
+    def change(ticket):
+        ends = [e["at_utc"] for e in ticket["events"] if e["kind"] == "deliver"]
+        reading = agent_log(args.log, ticket["events"][0]["at_utc"], ends[-1] if ends else _now())
+        ticket["events"] = [e for e in ticket["events"] if e["kind"] != "agent_log"]
+        ticket["events"].append(_event("agent_log", **reading))
+    _mutate(args.path, change)
+
+
 def parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--path", required=True)
@@ -461,6 +650,13 @@ def parser():
     p.add_argument("--reason", required=True)
     p.add_argument("--confirmed-stopped", action="store_true")
     p.set_defaults(run=abandon_measure)
+
+    p = commands.add_parser("agent-log", help="count agent time, tokens and tool calls from Codex or Claude Code logs")
+    p.add_argument("--log", action="append", required=True, help="session .jsonl; subagent logs are found automatically")
+    p.add_argument("--path", help="ticket to record into; window is start to last delivery")
+    p.add_argument("--since")
+    p.add_argument("--until")
+    p.set_defaults(run=lambda args: record_agent_log(args) if args.path else agent_log(args.log, args.since, args.until))
     return main
 
 
@@ -473,7 +669,7 @@ def main(argv=None):
         result = args.run(args)
     except (ValueError, OSError) as error:
         parser().error(str(error))
-    if args.action == "summary":
+    if args.action == "summary" or args.action == "agent-log" and not args.path:
         print(json.dumps(result, sort_keys=True, indent=2))
     elif args.action == "start":
         print(json.dumps({"ticket": result["ticket"], "path": args.path, "status": "started"}, sort_keys=True))
