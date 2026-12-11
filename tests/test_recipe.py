@@ -89,6 +89,16 @@ class RecipeTests(unittest.TestCase):
         out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"size": 2})
         self.assertEqual([Path(x["path"]).name for x in out["outputs"]], ["two-r3.svg", "two-r4.svg"])
 
+    def test_moved_project_reruns_beside_its_own_figure(self):
+        import shutil
+        moved = Path(self.tmp.name + "-moved")
+        self.p.save()
+        shutil.copytree(self.root, moved)
+        self.addCleanup(shutil.rmtree, moved)
+        out = rerun_figure(ProjectBundle.open(moved), self.fig, {"font_size": 12})
+        self.assertEqual(Path(out["path"]).resolve(), (moved / "fig-r2.json").resolve())
+        self.assertFalse((self.root / "fig-r2.json").exists())
+
     @unittest.skipUnless(os.environ.get("BDL_R_LIB"), "needs the installed R package")
     def test_cli_reruns_an_r_figure_through_rscript(self):
         root = self.root / "r_project"
