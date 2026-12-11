@@ -1,0 +1,84 @@
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from biodataledger import BundleError, ProjectBundle
+from biodataledger.lookup import main as find_main
+
+R_FIND = ("a<-commandArgs(TRUE);p<-BioDataLedger::ProjectBundle$open(a[[1]]);"
+          "cat(jsonlite::toJSON(p$find(if (nzchar(a[[2]])) a[[2]] else NULL,5L),auto_unbox=TRUE,null='null',digits=NA))")
+
+
+class LookupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        (self.root / "cohortB_counts.csv").write_text("sample,PC1\nS1,1\n")
+        (self.root / "cohortA_counts.csv").write_text("sample,PC1\nS2,1\n")
+        (self.root / "pca.py").write_text("from pathlib import Path\ndef pca(inputs, params, seeds, outputs): Path(outputs[0]).write_text('x')\n")
+        p = ProjectBundle.create("Lookup", self.root, purpose="cohort PCA")
+        self.b = p.register_data("cohortB_counts.csv", "counts", hash=True, description="normalized counts")
+        self.a = p.register_data("cohortA_counts.csv", "counts", hash=True)
+        p.set_current(self.b, "pca", "agreed input")
+        self.ana = p.register_analysis("PCA", [self.b], code="pca.py", method="prcomp", params={"cohort": "B", "n_pcs": 10})
+        self.receipt = p.run_analysis(self.ana, "pca", [{"path": "pca_B.png", "kind": "figure", "type": "pca"}])
+        p.save(next_task="Enlarge the legend")
+        self.fig = "%s@%d" % (self.receipt["outputs"][0]["record_ref"]["id"], self.receipt["outputs"][0]["record_ref"]["revision"])
+        self.project = ProjectBundle.open(self.root)
+
+    def test_brief_lists_current_data_and_flags_changed_files(self):
+        brief = self.project.find()
+        self.assertEqual((brief["project"], brief["next_task"], brief["changed"], brief["omitted"]), ("Lookup", "Enlarge the legend", [], 0))
+        self.assertEqual(brief["current"], [{"ref": "DATA-001@1", "kind": "data", "name": "cohortB_counts.csv",
+                                             "path": str(self.root / "cohortB_counts.csv"), "file": "unchanged", "role": "counts",
+                                             "current_for": ["pca"], "produced_by": None, "purpose": "pca"}])
+        (self.root / "cohortB_counts.csv").write_text("sample,PC1\nS1,1\nS3,2\n")
+        (self.root / "pca_B.png").unlink()
+        brief = ProjectBundle.open(self.root).find()
+        self.assertEqual(brief["changed"], [{"ref": "DATA-001@1", "file": "changed"}, {"ref": self.fig, "file": "missing"}])
+        self.assertEqual(brief["current"][0]["file"], "changed")
+        stamp = os.stat(self.root / "cohortA_counts.csv").st_mtime + 5
+        os.utime(self.root / "cohortA_counts.csv", (stamp, stamp))
+        self.assertIn({"ref": "DATA-002@1", "file": "modified_after_record"}, ProjectBundle.open(self.root).find()["changed"])
+
+    def test_query_returns_figure_with_data_script_and_params_first(self):
+        report = self.project.find("PCA for cohort B", limit=1)
+        item = report["items"][0]
+        self.assertEqual((report["matched"], report["omitted"], report["truncated"]), (4, 3, True))
+        self.assertEqual((item["ref"], item["kind"], item["entry_point"], item["params"], item["hits"]),
+                         (self.fig, "figure", "pca", {"cohort": "B", "n_pcs": 10}, ["b", "cohort", "pca"]))
+        self.assertEqual(item["inputs"], [{"ref": "DATA-001@1", "path": str(self.root / "cohortB_counts.csv"), "file": "unchanged"}])
+        self.assertEqual((item["code"][0]["path"], item["code"][0]["file"]), (str(self.root / "pca.py"), "match"))
+        self.assertTrue(Path(item["code"][0]["snapshot"]).is_file())
+        (self.root / "pca.py").write_text("changed\n")
+        self.assertEqual(ProjectBundle.open(self.root).find("pca", limit=1)["items"][0]["code"][0]["file"], "changed")
+        self.assertEqual(self.project.find("cohortA")["items"][0]["ref"], "DATA-002@1")
+        self.assertEqual(self.project.find("nothing here")["items"], [])
+
+    def test_bounds_and_cli(self):
+        with self.assertRaises(BundleError):
+            self.project.find("pca", limit=21)
+        p = ProjectBundle.open(self.root)
+        p.update_record(self.ana, {"params": {"cohort": "B", "notes": "x" * 5000}}, "long params")
+        item = p.find("notes", limit=1)["items"][0]
+        self.assertEqual((item["ref"], item["params"], item["params_omitted"]), ("ANA-001@2", None, True))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            find_main(["--project", str(self.root), "cohort", "B", "--limit", "2"])
+        self.assertEqual(json.loads(out.getvalue()), self.project.find("cohort B", limit=2))
+
+    def test_r_parity(self):
+        for query in ("", "PCA for cohort B"):
+            result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), self.project.find(query or None))
+
+
+if __name__ == "__main__":
+    unittest.main()

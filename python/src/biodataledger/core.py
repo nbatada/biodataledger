@@ -1279,6 +1279,11 @@ class ProjectBundle:
         require(len(canonical(report)) <= 4096, "compact figure report exceeds byte limit")
         return report
 
+    def find(self, query=None, limit=5):
+        """Startup brief without a query; with one, the best matching data, script and params in one bounded answer."""
+        from .lookup import find
+        return find(self, query, limit)
+
     def set_current(self, ref, purpose, reason):
         require(not self.state["project"]["authorities"], "current selection governed by external authority")
         require(isinstance(purpose, str) and purpose.strip() and isinstance(reason, str) and reason.strip(), "purpose and reason required")
