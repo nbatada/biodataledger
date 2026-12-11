@@ -188,7 +188,12 @@ class PilotTests(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(reading))
         twice = pilot.agent_log([str(day / "rollout-root.jsonl"), str(day / "rollout-child.jsonl")],
                                 until="2026-12-11T10:30:00Z")
+        (day / "rollout-empty.jsonl").write_text("")
+        flipped = pilot.agent_log([str(day / "rollout-child.jsonl"), str(day / "rollout-root.jsonl")],
+                                  until="2026-12-11T10:30:00Z")
         self.assertEqual(twice["tokens"], reading["tokens"])
+        self.assertEqual({k: flipped[k] for k in ("tokens", "agent_seconds", "prompts")},
+                         {k: reading[k] for k in ("tokens", "agent_seconds", "prompts")})
         copy = self.root / "session.jsonl"
         copy.write_text((day / "rollout-root.jsonl").read_text())
         self.write_log(day / "rollout-other.jsonl", [

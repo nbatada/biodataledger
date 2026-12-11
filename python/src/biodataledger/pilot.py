@@ -459,8 +459,11 @@ def _codex_family(path):
     root = next((parent for parent in path.parents if parent.name == "sessions"), path.parent)
     metas = {}
     for candidate in root.rglob("rollout-*.jsonl"):
-        with candidate.open(encoding="utf-8") as handle:
-            meta = json.loads(handle.readline()).get("payload", {})
+        try:
+            with candidate.open(encoding="utf-8") as handle:
+                meta = json.loads(handle.readline()).get("payload", {})
+        except (OSError, ValueError, AttributeError):
+            continue
         metas[candidate] = (meta.get("id"), meta.get("parent_thread_id"))
     with path.open(encoding="utf-8") as handle:
         ids = {json.loads(handle.readline()).get("payload", {}).get("id")}
@@ -509,10 +512,15 @@ def agent_log(logs, since=None, until=None):
     seconds, prompts, responses, files = 0.0, 0, 0, []
     def add(store, name, value):
         store[name] = store.get(name, 0) + value
-    for log in map(Path, logs):
+    families = []
+    for log in (Path(item).absolute() for item in logs):
         with log.open(encoding="utf-8") as handle:
             codex = json.loads(handle.readline() or "{}").get("type") == "session_meta"
-        family = _codex_family(log) if codex else _claude_family(log)
+        families.append((codex, _codex_family(log) if codex else _claude_family(log)))
+    nested = {path for _, family in families for path in family[1:]}
+    for codex, family in families:
+        if family[0] in nested:
+            continue
         for index, path in enumerate(family):
             if str(path) in files:
                 continue
