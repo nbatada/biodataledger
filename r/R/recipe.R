@@ -18,15 +18,16 @@ bdl_recipe <- function(project, ref) {
   receipt <- if (is.null(fig$analysis)) list(status = "unknown") else project$get_execution(fig$analysis)
   if (identical(receipt$status, "started"))
     receipt <- tryCatch(project$get_execution(utils::modifyList(fig$analysis, list(revision = 2L))), error = function(e) receipt)
+  template <- if (identical(receipt$status, "unknown")) NULL else project$get_analysis(receipt$template_ref)
   produced <- any(vapply(receipt$outputs, function(x) .recipe_same(x$record_ref, fig$ref), logical(1)))
   reason <- if (identical(receipt$status, "unknown")) "figure was not produced by run_analysis" else
     if (!identical(receipt$status, "succeeded")) paste("run status is", receipt$status) else
     if (!produced) "figure is not a registered output of its run" else
+    if (!is.null(template$details$execution_receipt)) "run used another run as its template; rerun from the original template" else
     if (!length(receipt$params)) "template records no params to change" else NULL
   out <- list(figure_ref = fig$ref, figure_path = fig$path, rerunnable = is.null(reason), reason = reason,
               method = fig$method, params = fig$params, code = fig$code)
   if (identical(receipt$status, "unknown")) return(out)
-  template <- project$get_analysis(receipt$template_ref)
   inputs <- lapply(receipt$inputs, function(x) project$get_data(ref = x$ref))
   out$language <- receipt$language; out$entry_point <- receipt$entry_point
   out$template_ref <- receipt$template_ref; out$run_ref <- receipt$run_ref; out["seeds"] <- list(receipt$seeds)

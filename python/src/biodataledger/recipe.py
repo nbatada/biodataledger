@@ -24,15 +24,16 @@ def recipe(project, ref):
         except BundleError:
             pass
     outputs = [item for item in receipt.get("outputs", []) if item.get("record_ref") == fig.ref]
+    template = project.get_analysis(receipt["template_ref"]) if receipt["status"] != "unknown" else None
     reason = ("figure was not produced by run_analysis" if receipt["status"] == "unknown" else
               "run status is " + receipt["status"] if receipt["status"] != "succeeded" else
               "figure is not a registered output of its run" if not outputs else
+              "run used another run as its template; rerun from the original template" if "execution_receipt" in template.details else
               "template records no params to change" if not receipt["params"] else None)
     out = {"figure_ref": fig.ref, "figure_path": str(fig.path), "rerunnable": reason is None, "reason": reason,
            "method": fig.method, "params": fig.params, "code": fig.code}
     if receipt["status"] == "unknown":
         return out
-    template = project.get_analysis(receipt["template_ref"])
     inputs = [project.get_data(ref=item["ref"]) for item in receipt["inputs"]]
     out.update(language=receipt["language"], entry_point=receipt["entry_point"], template_ref=receipt["template_ref"],
                run_ref=receipt["run_ref"], seeds=receipt["seeds"],

@@ -44,6 +44,8 @@ main <- function() {
   writeLines("run <- function(inputs, params, seeds, outputs) {writeLines('x', outputs[[1]]); stop('halt')}", file.path(root, "half.R"))
   half <- p$register_analysis("Half", list(), code = "half.R", params = list(size = 1L))
   failed <- tryCatch(p$run_analysis(half, "run", list(list(path = "half.svg", kind = "figure", type = "x"), list(path = "half.csv", kind = "result"))), BioDataLedgerExecutionError = function(e) e$receipt)
+  chained <- p$run_analysis(p$get_execution(utils::modifyList(p$get_figure(fig)$analysis, list(revision = 2L)))$receipt_ref, "run", list(list(path = "again.json", kind = "figure", type = "scatter")), verify_code = FALSE)
+  stopifnot(grepl("original template", bdl_recipe(p, chained$outputs[[1]]$record_ref)$reason))
   stopifnot(identical(bdl_recipe(p, failed$outputs[[1]]$record_ref)$reason, "run status is failed"))
 }
 

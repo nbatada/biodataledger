@@ -99,6 +99,13 @@ class RecipeTests(unittest.TestCase):
         info = recipe(self.p, raised.exception.receipt["outputs"][0]["record_ref"])
         self.assertEqual((info["rerunnable"], info["reason"]), (False, "run status is failed"))
 
+    def test_figure_from_run_used_as_template_is_not_rerunnable(self):
+        run = self.p.get_figure(self.fig).analysis
+        receipt = self.p.run_analysis(dict(run, revision=2), "run", [{"path": "again.json", "kind": "figure", "type": "scatter"}])
+        info = recipe(self.p, receipt["outputs"][0]["record_ref"])
+        self.assertFalse(info["rerunnable"])
+        self.assertIn("original template", info["reason"])
+
     def test_moved_project_reruns_beside_its_own_figure(self):
         import shutil
         moved = Path(self.tmp.name + "-moved")
