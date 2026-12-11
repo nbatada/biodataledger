@@ -54,6 +54,10 @@
     card$rendering_relationship <- if (.sources_known(sources) && !is.null(sources$relationship)) sources$relationship else "unknown"
     selector <- if (.sources_known(sources)) sources$generating_code else NULL
     card["generating_code"] <- list(if (is.null(selector)) NULL else .lookup_code(root, state, .record(state, selector$record)$code[[selector$index + 1L]]))
+    dependencies <- if (.sources_known(sources)) sources$dependencies else NULL
+    card["dependencies"] <- list(if (is.null(dependencies)) NULL else .arr(lapply(dependencies, function(x) {
+      item <- .lookup_input(root, state, x$ref); item$required_path <- x$path; item
+    })))
   }
   if (!is.null(source$details$execution_receipt)) {
     card$entry_point <- source$details$execution_receipt$entry_point
