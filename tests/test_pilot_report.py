@@ -40,5 +40,10 @@ class PilotReviewTests(unittest.TestCase):
                 pilot._mutate(path, lambda t: t["events"].append(pilot._event("agent_log", **dict(
                     reading, agent_seconds=200 * scale, tool_calls={"search": 8 * scale, "bdl": 1}))))
             page = pilot_report.render([root / "baseline.json", root / "bdl.json"])
+            idle = root / "idle.json"
+            pilot.main(["start", "--path", str(idle), "--ticket", "idle"])
+            pilot._mutate(idle, lambda t: t["events"].append(pilot._event(
+                "agent_log", **dict(reading, tokens={}, tool_calls={}))))
+            self.assertIn("<td>idle</td>", pilot_report.render([idle]))
             self.assertIn("<td>redraw</td><td>Agent time</td><td>3m 20s</td><td>1m 40s</td><td>-50%</td>", page)
             self.assertIn("<td>Tokens in + out</td><td>1,000</td><td>1,000</td><td>+0%</td>", page)

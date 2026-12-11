@@ -410,6 +410,7 @@ def sample(args):
 
 
 _BDL = re.compile(r"\bbdl[\w-]*|biodataledger|ProjectBundle")
+_BDL_CODE = re.compile(r"-m\s+biodataledger|(?:import|from)\s+biodataledger|library\(biodataledger|ProjectBundle\.|\bbdl_\w+\(")
 _KINDS = (("run", {"Rscript", "R", "python", "python3", "quarto", "snakemake", "nextflow"}),
           ("edit", {"apply_patch"}),
           ("search", {"rg", "grep", "find", "fd", "ls", "tree", "du", "locate"}),
@@ -423,10 +424,10 @@ _CMD = re.compile(r"""\bcmd\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\
 
 
 def _command_kind(command):
-    if _BDL.search(command):
-        return "bdl"
     programs = {next((w for w in part.split() if "=" not in w), "").rsplit("/", 1)[-1]
                 for part in re.split(r"&&|\|\||[;|\n(]", command)}
+    if any(p.startswith("bdl") for p in programs) or programs & _KINDS[0][1] and _BDL_CODE.search(command):
+        return "bdl"
     return next((kind for kind, names in _KINDS if programs & names), "other")
 
 
@@ -509,9 +510,16 @@ def agent_log(logs, since=None, until=None):
                             add(calls, name, 1)
                     elif p.get("type") in ("custom_tool_call_output", "function_call_output") and p.get("call_id") in kinds:
                         add(chars, kinds[p["call_id"]], len(str(p.get("output", ""))))
-                    elif index == 0 and p.get("type") == "task_complete":
-                        prompts += 1
-                        seconds += (p.get("duration_ms") or 0) / 1000
+                if index == 0:
+                    every = [r.get("payload") or {} for r in _agent_records(path)]
+                    ends = {p.get("turn_id"): p.get("completed_at") for p in every if p.get("type") == "task_complete"}
+                    for p in every:
+                        if p.get("type") == "task_started" and p.get("started_at") is not None:
+                            begin = max(p["started_at"], low.timestamp() if low else p["started_at"])
+                            end = ends.get(p.get("turn_id")) or (high or datetime.now(timezone.utc)).timestamp()
+                            end = min(end, high.timestamp()) if high else end
+                            if end > begin:
+                                prompts, seconds = prompts + 1, seconds + end - begin
                 continue
             seen, turn, last = set(), None, None
             for record in records:

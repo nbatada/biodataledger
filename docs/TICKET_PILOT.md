@@ -119,12 +119,14 @@ last `deliver` count. The ticket stores agent busy seconds, prompts, model
 responses, input, cached input and output tokens, and tool calls by kind:
 `search` (rg, grep, find, ls), `read` (cat, head, sed, tail), `run` (Rscript, R,
 python), `edit`, `bdl` (any bdl command or ProjectBundle use), `agents`, `web` and
-`other`. Command text is never stored. Run it again to replace the reading.
+`other`. A command counts as `bdl` only when it runs a `bdl-*` program or
+calls the BDL API from R or Python; searching for or reading BDL files does not. Command text is never stored. Run it again to replace the reading.
 Without `--path` it prints the reading for any window (`--since`, `--until`),
 which profiles past sessions.
 
 Kinds come from the program name, so `python -c` that only reads a file counts as
-`run`. Codex busy time is its own per-turn duration. Claude Code busy time runs
+`run`. Codex busy time is the part of each turn inside the window, so the turn in
+which the agent delivers counts up to the delivery. Claude Code busy time runs
 from each typed prompt to the last record before the next one.
 
 BDL's cost is inside the BDL arm's numbers: its startup context, every `bdl` call

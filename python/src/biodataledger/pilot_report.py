@@ -21,7 +21,7 @@ def _agent(ticket):
     agent = ticket.get("agent")
     if not isinstance(agent, dict):
         return "unknown", "unknown", "unknown", "unknown"
-    tokens, calls = agent["tokens"], agent["tool_calls"]
+    tokens, calls = agent.get("tokens", {}), agent.get("tool_calls", {})
     return (agent["agent_seconds"], tokens.get("input_tokens", 0) + tokens.get("output_tokens", 0),
             calls.get("search", 0) + calls.get("read", 0), calls.get("bdl", 0))
 
