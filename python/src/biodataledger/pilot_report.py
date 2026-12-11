@@ -17,6 +17,44 @@ def _duration(seconds):
     return f"{minutes}m {remainder:02d}s"
 
 
+def _agent(ticket):
+    agent = ticket.get("agent")
+    if not isinstance(agent, dict):
+        return "unknown", "unknown", "unknown", "unknown"
+    tokens, calls = agent["tokens"], agent["tool_calls"]
+    return (agent["agent_seconds"], tokens.get("input_tokens", 0) + tokens.get("output_tokens", 0),
+            calls.get("search", 0) + calls.get("read", 0), calls.get("bdl", 0))
+
+
+def _count(value):
+    return f"{value:,.0f}" if isinstance(value, (int, float)) else "Unknown"
+
+
+def _change(before, after):
+    if not isinstance(before, (int, float)) or not isinstance(after, (int, float)) or not before:
+        return "Unknown"
+    return f"{100 * (after - before) / before:+.0f}%"
+
+
+def _pair_rows(tickets):
+    arms = {}
+    for ticket in tickets:
+        if ticket.get("pair") and ticket.get("arm"):
+            arms.setdefault(ticket["pair"], {}).setdefault(ticket["arm"], []).append(ticket)
+    rows = []
+    for pair, found in sorted(arms.items()):
+        if len(found.get("baseline", [])) != 1 or len(found.get("bdl", [])) != 1:
+            continue
+        base, bdl = found["baseline"][0], found["bdl"][0]
+        names = ("Agent time", "Tokens in + out", "Search and read calls", "BDL calls", "Accepted delivery")
+        values = list(zip(_agent(base), _agent(bdl))) + [
+            (base["time_to_accepted_delivery_seconds"], bdl["time_to_accepted_delivery_seconds"])]
+        for name, (first, second) in zip(names, values):
+            shown = _duration if name in ("Agent time", "Accepted delivery") else _count
+            rows.append(_cells((pair, name, shown(first), shown(second), _change(first, second))))
+    return "".join(rows)
+
+
 def _row(ticket):
     decision = ticket["acceptance_decision"]
     first_pass = ticket["first_pass"]
@@ -32,7 +70,7 @@ def _row(ticket):
         _duration(ticket["time_to_accepted_delivery_seconds"]),
         _duration(ticket["time_to_acceptance_seconds"]),
         _duration(ticket["active_review_seconds"]),
-    )
+    ) + tuple(f(value) for f, value in zip((_duration, _count, _count, _count), _agent(ticket)))
     return _cells(values)
 
 
@@ -64,8 +102,12 @@ def render(paths):
     tickets = [summary(path) for path in paths]
     rows = "\n".join(_row(ticket) for ticket in tickets)
     labels = ("Ticket", "Workflow", "Pair", "Decision / state", "First pass", "Corrections", "Source located",
-              "First delivery", "Accepted delivery", "Decision elapsed¹", "Active review²")
+              "First delivery", "Accepted delivery", "Decision elapsed¹", "Active review²",
+              "Agent time³", "Tokens in + out³", "Search and read calls³", "BDL calls³")
     milestones = _table(labels, rows)
+    pairs = _pair_rows(tickets)
+    paired = (_table(("Pair", "Measure", "Baseline", "BDL", "Change"), pairs) if pairs else
+              "<p>No pair has exactly one baseline and one BDL ticket.</p>")
     processes = _resource_rows(tickets)
     resources = (_table(("Ticket", "Command #", "Exit code", "Elapsed", "CPU", "Peak RSS (MiB)"), processes)
                  if processes else "<p>No batch command measurements recorded.</p>")
@@ -101,6 +143,10 @@ p {{max-width: 70ch}} .scroll {{overflow-x: auto}}
 {milestones}
 <p>¹ Time to scientist acceptance, including waiting for review. Open and rejected tickets remain visible.</p>
 <p>² Active review time is reported by the reviewer. Unknown means no usable observation.</p>
+<p>³ From the agent's own session log via <code>bdl-pilot agent-log</code>, dispatch to last delivery.
+Tokens and calls include subagents and BDL's own calls and output, so the BDL arm already pays its overhead.</p>
+<h2>Paired comparison</h2>{paired}
+<p>Negative change means the BDL arm used less. One pair is an anecdote; compare several matched pairs.</p>
 <h2>Measured commands</h2>{resources}
 <h2>Live process samples</h2>{live}
 <h2>Selected storage</h2>{disks}
