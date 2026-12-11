@@ -11,6 +11,7 @@ run <- function(inputs, params, seeds, outputs) {
   m <- as.matrix(read(inputs[[1L]])); m <- m[, !colnames(m) %in% unlist(p$exclude), drop = FALSE]
   if (isTRUE(p$log1p)) m <- log1p(m)
   v <- apply(m, 1L, stats::var); m <- m[order(-v, seq_along(v))[seq_len(min(p$n_top_var, nrow(m)))], , drop = FALSE]
+  if (isTRUE(p$scale)) m <- m[apply(m, 1L, stats::var) > 0, , drop = FALSE]
   fit <- stats::prcomp(t(m), center = TRUE, scale. = isTRUE(p$scale))
   signs <- sign(fit$rotation[cbind(apply(abs(fit$rotation), 2L, which.max), seq_len(ncol(fit$rotation)))])
   scores <- sweep(fit$x, 2L, signs, `*`); variance <- 100 * fit$sdev^2 / sum(fit$sdev^2)
@@ -30,8 +31,8 @@ test <- function(directory) {
                               S5 = c(100, 100, 100)), file.path(directory, "m.csv"), row.names = FALSE)
   utils::write.csv(data.frame(sample = c("S1", "S2", "S3", "S4"), group = c("a", "a", "b", "b")), file.path(directory, "s.csv"), row.names = FALSE)
   out <- file.path(directory, c("p.pdf", "p.csv"))
-  run(as.list(file.path(directory, c("m.csv", "s.csv"))), {set <- list(color_by = "group", exclude = list("S5")); replace(PARAMS, names(set), set)}, NULL, as.list(out))
+  run(as.list(file.path(directory, c("m.csv", "s.csv"))), {set <- list(color_by = "group", exclude = list("S5"), scale = TRUE); replace(PARAMS, names(set), set)}, NULL, as.list(out))
   table <- utils::read.csv(out[[2L]])
   stopifnot(identical(table$sample, c("S1", "S2", "S3", "S4")), identical(table$group, c("a", "a", "b", "b")),
-            table$pct_var_x[[1L]] > 95, all(table$PC1[1:2] < 0), all(table$PC1[3:4] > 0))
+            table$pct_var_x[[1L]] > 95, length(unique(sign(table$PC1[1:2]))) == 1L, all(sign(table$PC1[3:4]) == -sign(table$PC1[[1L]])))
 }

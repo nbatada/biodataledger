@@ -51,7 +51,7 @@ def test(directory):
     pd.DataFrame({"gene": ["g1", "g2", "g3"], "S1": [1, 10, 5], "S2": [2, 9, 5], "S3": [9, 1, 5], "S4": [10, 2, 5],
                   "S5": [100, 100, 100]}).to_csv(d / "m.csv", index=False)
     pd.DataFrame({"sample": ["S1", "S2", "S3", "S4"], "group": ["a", "a", "b", "b"]}).to_csv(d / "s.csv", index=False)
-    run([str(d / "m.csv"), str(d / "s.csv")], dict(PARAMS, color_by="group", exclude=["S5"]), None,
+    run([str(d / "m.csv"), str(d / "s.csv")], dict(PARAMS, color_by="group", exclude=["S5"], scale=True), None,
         [str(d / "p.pdf"), str(d / "p.csv")])
     out = pd.read_csv(d / "p.csv")
     assert list(out["sample"]) == ["S1", "S2", "S3", "S4"] and list(out["group"]) == ["a", "a", "b", "b"]

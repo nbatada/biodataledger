@@ -24,7 +24,8 @@ def run(inputs, params, seeds, outputs):
     summary = []
     for ax, metric in zip(axes.flat, p["metrics"]):
         part = cells.dropna(subset=[metric])
-        pl.violin_qc(part, group=p["group_by"], value=metric, value_label=metric, group_order=groups, ax=ax)
+        pl.violin_qc(part, group=p["group_by"], value=metric, value_label=metric,
+                     group_order=[g for g in groups if g in set(part[p["group_by"]])], ax=ax)
         ax.tick_params(axis="x", labelrotation=90)
         if metric in p["log_scale"]:
             ax.set_yscale("log")
@@ -51,10 +52,10 @@ def test(directory):
     from pathlib import Path
     d = Path(directory)
     pd.DataFrame({"sample_id": ["A"] * 4 + ["B"] * 4 + ["C"] * 2, "total_counts": [100, 200, 300, 5000, 150, 250, 350, 450, 1, 1],
-                  "pct_counts_mt": [1, 2, 30, 4, 1, 2, 3, 4, 50, 50]}).to_csv(d / "obs.csv", index=False)
+                  "pct_counts_mt": [None, None, None, None, 1, 2, 3, 4, 50, 50]}).to_csv(d / "obs.csv", index=False)
     run([str(d / "obs.csv")], dict(PARAMS, metrics=["total_counts", "pct_counts_mt"], ncol=2, exclude=["C"],
                                    thresholds={"total_counts": [150, 1000], "pct_counts_mt": [None, 20]}),
         None, [str(d / "q.pdf"), str(d / "q.csv")])
     out = pd.read_csv(d / "q.csv").set_index(["group", "metric"])
-    assert out.loc[("A", "total_counts"), "outside"] == 2 and out.loc[("A", "pct_counts_mt"), "outside"] == 1
+    assert out.loc[("A", "total_counts"), "outside"] == 2 and out.loc[("A", "pct_counts_mt"), "n"] == 0
     assert out.loc[("B", "total_counts"), "median"] == 300 and "C" not in out.index.get_level_values(0), out
