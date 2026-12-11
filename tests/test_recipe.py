@@ -106,6 +106,14 @@ class RecipeTests(unittest.TestCase):
         self.assertFalse(info["rerunnable"])
         self.assertIn("original template", info["reason"])
 
+    def test_metadata_bound_template_reruns(self):
+        (self.root / "meta.csv").write_text("sample,patient\nS1,P1\n")
+        meta = self.p.register_metadata(self.root / "meta.csv", "sample_preparation", ["sample"], authority="lab", reason="fixture")
+        bound = self.p.bind_metadata(self.template, [meta], "attach samples")
+        receipt = self.p.run_analysis(bound, "run", [{"path": "bound.json", "kind": "figure", "type": "scatter"}])
+        out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"legend": "top"})
+        self.assertEqual(json.loads(Path(out["path"]).read_text())["params"]["legend"], "top")
+
     def test_moved_project_reruns_beside_its_own_figure(self):
         import shutil
         moved = Path(self.tmp.name + "-moved")

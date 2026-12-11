@@ -24,6 +24,7 @@ bdl_recipe <- function(project, ref) {
     if (!identical(receipt$status, "succeeded")) paste("run status is", receipt$status) else
     if (!produced) "figure is not a registered output of its run" else
     if (!is.null(template$details$execution_receipt)) "run used another run as its template; rerun from the original template" else
+    if (!is.null(template$details$bl_metadata_bindings)) "template has metadata bindings, which update_record cannot revise in R" else
     if (!length(receipt$params)) "template records no params to change" else NULL
   out <- list(figure_ref = fig$ref, figure_path = fig$path, rerunnable = is.null(reason), reason = reason,
               method = fig$method, params = fig$params, code = fig$code)

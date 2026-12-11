@@ -70,7 +70,10 @@ def rerun_figure(project, ref, set):
     template = project.get_analysis(info["template_ref"])
     details = dict(template.details, **{KEY: {"of": info["figure_ref"], "set": set}})
     label = "%s@%d" % (info["figure_ref"]["id"], info["figure_ref"]["revision"])
-    template_ref = project.update_record(info["template_ref"], {"params": dict(info["params"], **set), "details": details},
+    changes = {"params": dict(info["params"], **set)}
+    if "bl_metadata_bindings" not in template.details:
+        changes["details"] = details
+    template_ref = project.update_record(info["template_ref"], changes,
                                          "rerun " + label + " with " + json.dumps(set, sort_keys=True))
     taken = []
     specs = [dict({"path": _next_path(item["path"], taken), "kind": item["kind"]}, **({"type": item["type"]} if item["kind"] == "figure" else {}))

@@ -46,6 +46,11 @@ main <- function() {
   failed <- tryCatch(p$run_analysis(half, "run", list(list(path = "half.svg", kind = "figure", type = "x"), list(path = "half.csv", kind = "result"))), BioDataLedgerExecutionError = function(e) e$receipt)
   chained <- p$run_analysis(p$get_execution(utils::modifyList(p$get_figure(fig)$analysis, list(revision = 2L)))$receipt_ref, "run", list(list(path = "again.json", kind = "figure", type = "scatter")), verify_code = FALSE)
   stopifnot(grepl("original template", bdl_recipe(p, chained$outputs[[1]]$record_ref)$reason))
+  writeLines(c("sample_id", "S1"), file.path(root, "meta.csv"))
+  meta <- p$register_metadata("meta.csv", "sample_preparation", "sample_id", authority = "lab", reason = "fixture")
+  bound <- p$bind_metadata(p$register_analysis("Bound", list(), code = "two.R", params = list(size = 1L)), list(meta), "attach samples")
+  bound_fig <- p$run_analysis(bound, "run", list(list(path = "bound.txt", kind = "figure", type = "x")))$outputs[[1]]$record_ref
+  stopifnot(grepl("metadata bindings", bdl_recipe(p, bound_fig)$reason))
   stopifnot(identical(bdl_recipe(p, failed$outputs[[1]]$record_ref)$reason, "run status is failed"))
 }
 
