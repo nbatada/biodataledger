@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a versioned script library (`bdl-scripts`, R `bdl_scripts`, `bdl_run_script`,
+  `bdl_publish_script`, `bdl_outdated_scripts`) with tested PCA, volcano, heatmap
+  and QC violin scripts in R and Python. Each figure records the script version.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

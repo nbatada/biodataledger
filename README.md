@@ -41,4 +41,4 @@ bdl-pilot start --path "$HOME/bdl-ticket-pilot/T001.json" --ticket T001 --arm bd
 
 The timer works with Rscript or Python on macOS and Linux. [Copy the agent prompt and track the ticket through review](docs/TICKET_PILOT.md).
 
-[Agent guide](docs/agent/USAGE.md) · [Reusable functions](docs/HELPERS.md) · [Share a result](docs/SHARING.md) · [API reference](docs/API.md)
+[Agent guide](docs/agent/USAGE.md) · [Reusable functions](docs/HELPERS.md) · [Script library](docs/SCRIPT_LIBRARY.md) · [Share a result](docs/SHARING.md) · [API reference](docs/API.md)
