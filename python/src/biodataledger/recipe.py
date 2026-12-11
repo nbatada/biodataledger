@@ -1,5 +1,6 @@
 """Figure recipes: one-call lookup and parameter-only reruns through run_analysis."""
 import argparse
+from contextlib import redirect_stdout
 import json
 from pathlib import Path
 import re
@@ -9,8 +10,9 @@ import sys
 from .core import BundleError, ProjectBundle, require
 
 KEY = "figure_rerun"
-_R_MAIN = ("a<-commandArgs(TRUE);cat(jsonlite::toJSON(BioDataLedger::bdl_rerun_figure(BioDataLedger::ProjectBundle$open(a[[1]]),"
-           "a[[2]],jsonlite::fromJSON(a[[3]],simplifyVector=FALSE)),auto_unbox=TRUE,null='null',digits=NA))")
+_R_MAIN = ("a<-commandArgs(TRUE);utils::capture.output(r<-BioDataLedger::bdl_rerun_figure(BioDataLedger::ProjectBundle$open(a[[1]]),"
+           "a[[2]],jsonlite::fromJSON(a[[3]],simplifyVector=FALSE)),file=stderr());"
+           "cat(jsonlite::toJSON(r,auto_unbox=TRUE,null='null',digits=NA))")
 
 
 def recipe(project, ref):
@@ -44,13 +46,14 @@ def recipe(project, ref):
     return out
 
 
-def _next_path(path):
+def _next_path(path, taken):
     path = Path(path)
     stem = re.sub(r"-r\d+$", "", path.stem)
     n = 2
-    while path.with_name("%s-r%d%s" % (stem, n, path.suffix)).exists():
+    while path.with_name("%s-r%d%s" % (stem, n, path.suffix)).exists() or str(path.with_name("%s-r%d%s" % (stem, n, path.suffix))) in taken:
         n += 1
-    return str(path.with_name("%s-r%d%s" % (stem, n, path.suffix)))
+    taken.append(str(path.with_name("%s-r%d%s" % (stem, n, path.suffix))))
+    return taken[-1]
 
 
 def rerun_figure(project, ref, set):
@@ -65,7 +68,8 @@ def rerun_figure(project, ref, set):
     label = "%s@%d" % (info["figure_ref"]["id"], info["figure_ref"]["revision"])
     template_ref = project.update_record(info["template_ref"], {"params": dict(info["params"], **set), "details": details},
                                          "rerun " + label + " with " + json.dumps(set, sort_keys=True))
-    specs = [dict({"path": _next_path(item["path"]), "kind": item["kind"]}, **({"type": item["type"]} if item["kind"] == "figure" else {}))
+    taken = []
+    specs = [dict({"path": _next_path(item["path"], taken), "kind": item["kind"]}, **({"type": item["type"]} if item["kind"] == "figure" else {}))
              for item in info["outputs"]]
     receipt = project.run_analysis(template_ref, info["entry_point"], specs, info["seeds"], verify_code=False)
     index = next(i for i, item in enumerate(info["outputs"]) if item["record_ref"] == info["figure_ref"])
@@ -103,7 +107,8 @@ def main(argv=None):
             require(done.returncode == 0, "R rerun failed: " + done.stderr.strip())
             report = json.loads(done.stdout)
         else:
-            report = rerun_figure(project, args.figure_ref, changes)
+            with redirect_stdout(sys.stderr):
+                report = rerun_figure(project, args.figure_ref, changes)
     except (BundleError, ValueError, OSError, RuntimeError) as error:
         parser.exit(1, "%s: %s\n" % (parser.prog, error))
     print(json.dumps(report, separators=(",", ":"), allow_nan=False, default=str))

@@ -22,6 +22,7 @@ class RecipeTests(unittest.TestCase):
             "import csv, json\n"
             "def run(inputs, params, seeds, outputs):\n"
             "    rows = [r for r in csv.DictReader(open(inputs[0])) if r['sample'] not in params['exclude']]\n"
+            "    print('drawing')\n"
             "    open(outputs[0], 'w').write(json.dumps({'rows': [r['sample'] for r in rows], 'params': params}))\n"
         )
         self.p = ProjectBundle.create("Recipe fixture", self.root)
@@ -80,11 +81,19 @@ class RecipeTests(unittest.TestCase):
         self.assertTrue(json.loads(buffer.getvalue())["rerunnable"])
 
 
+    def test_sibling_outputs_get_distinct_rerun_paths(self):
+        (self.root / "two.py").write_text("def run(inputs, params, seeds, outputs):\n    [open(x, 'w').write(str(params)) for x in outputs]\n")
+        a = self.p.register_analysis("Two", [], code="two.py", params={"size": 1})
+        receipt = self.p.run_analysis(a, "run", [{"path": "two.svg", "kind": "figure", "type": "x"},
+                                                 {"path": "two-r2.svg", "kind": "figure", "type": "x"}])
+        out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"size": 2})
+        self.assertEqual([Path(x["path"]).name for x in out["outputs"]], ["two-r3.svg", "two-r4.svg"])
+
     @unittest.skipUnless(os.environ.get("BDL_R_LIB"), "needs the installed R package")
     def test_cli_reruns_an_r_figure_through_rscript(self):
         root = self.root / "r_project"
         root.mkdir()
-        (root / "plot.R").write_text("run <- function(inputs, params, seeds, outputs) writeLines(params$legend, outputs[[1]])\n")
+        (root / "plot.R").write_text("run <- function(inputs, params, seeds, outputs) {print('drawing'); writeLines(params$legend, outputs[[1]])}\n")
         made = subprocess.run(["Rscript", "--vanilla", "-", os.environ["BDL_R_LIB"], str(root)], input=(
             "a <- commandArgs(TRUE); library(BioDataLedger, lib.loc = a[[1]]); p <- ProjectBundle$create('R recipe', a[[2]])\n"
             "t <- p$register_analysis('Plot', list(), code = 'plot.R', params = list(legend = 'right'))\n"
@@ -93,7 +102,7 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(made.returncode, 0, made.stderr)
         buffer = StringIO()
         with patch.dict(os.environ, {"R_LIBS": os.environ["BDL_R_LIB"]}), redirect_stdout(buffer):
-            main([made.stdout, "--project", str(root), "--set", "legend=bottom"])
+            main([made.stdout.split()[-1], "--project", str(root), "--set", "legend=bottom"])
         out = json.loads(buffer.getvalue())
         self.assertEqual(Path(out["path"]).read_text(), "bottom\n")
         self.assertEqual(recipe(ProjectBundle.open(root), out["figure_ref"])["language"], "r")

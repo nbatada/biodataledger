@@ -36,6 +36,11 @@ main <- function() {
   writeLines("<svg/>", file.path(root, "manual.svg"))
   manual <- p$register_figure("manual.svg", "scatter", analysis = template)
   stopifnot(!bdl_recipe(p, manual)$rerunnable)
+  writeLines("run <- function(inputs, params, seeds, outputs) for (x in outputs) writeLines('x', x)", file.path(root, "two.R"))
+  two <- p$register_analysis("Two", list(), code = "two.R", params = list(size = 1L))
+  made <- p$run_analysis(two, "run", list(list(path = "two.svg", kind = "figure", type = "x"), list(path = "two-r2.svg", kind = "figure", type = "x")))
+  paths <- vapply(bdl_rerun_figure(p, made$outputs[[1]]$record_ref, list(size = 2L))$outputs, function(x) basename(x$path), character(1))
+  stopifnot(identical(paths, c("two-r3.svg", "two-r4.svg")))
 }
 
 main()

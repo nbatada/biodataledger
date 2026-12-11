@@ -1,6 +1,6 @@
 .recipe_same <- function(a, b) !is.null(a) && !is.null(b) && identical(a$id, b$id) && a$revision == b$revision
 
-.recipe_next_path <- function(path) {
+.recipe_next_path <- function(path, taken) {
   base <- basename(path)
   ext <- regmatches(base, regexpr("\\.[^.]*$", base))
   if (!length(ext)) ext <- ""
@@ -8,7 +8,7 @@
   n <- 2L
   repeat {
     candidate <- file.path(dirname(path), paste0(stem, "-r", n, ext))
-    if (!file.exists(candidate)) return(candidate)
+    if (!file.exists(candidate) && !candidate %in% taken) return(candidate)
     n <- n + 1L
   }
 }
@@ -53,7 +53,11 @@ bdl_rerun_figure <- function(project, ref, set) {
   label <- paste0(info$figure_ref$id, "@", info$figure_ref$revision)
   template_ref <- project$update_record(info$template_ref, list(params = params, details = details),
     paste("rerun", label, "with", jsonlite::toJSON(set[order(names(set))], auto_unbox = TRUE)))
-  specs <- lapply(info$outputs, function(x) c(list(path = .recipe_next_path(x$path), kind = x$kind), if (identical(x$kind, "figure")) list(type = x$type)))
+  taken <- character()
+  specs <- lapply(info$outputs, function(x) {
+    taken <<- c(taken, .recipe_next_path(x$path, taken))
+    c(list(path = taken[[length(taken)]], kind = x$kind), if (identical(x$kind, "figure")) list(type = x$type))
+  })
   receipt <- project$run_analysis(template_ref, info$entry_point, specs, info$seeds, verify_code = FALSE)
   index <- which(vapply(info$outputs, function(x) .recipe_same(x$record_ref, info$figure_ref), logical(1)))[[1L]]
   list(figure_ref = receipt$outputs[[index]]$record_ref, path = receipt$outputs[[index]]$path, previous_ref = info$figure_ref,
