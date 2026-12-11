@@ -14,7 +14,7 @@ def run(inputs, params, seeds, outputs):
     import matplotlib.pyplot as plt
     from biodataledger import pl
     p = params
-    read = lambda path: pd.read_csv(path, sep="\t" if path.endswith((".tsv", ".txt")) else ",", index_col=0)
+    read = lambda path, **kw: pd.read_csv(path, sep="\t" if path.endswith((".tsv", ".txt")) else ",", index_col=0, **kw)
     matrix = read(inputs[0])
     matrix = matrix.drop(columns=[s for s in p["exclude"] if s in matrix.columns]).astype(float)
     if p["log1p"]:
@@ -31,7 +31,7 @@ def run(inputs, params, seeds, outputs):
     xn, yn = "PC%d" % (a + 1), "PC%d" % (b + 1)
     table = pd.DataFrame({"sample": matrix.columns, xn: scores[:, a], yn: scores[:, b]})
     if len(inputs) > 1 and p["color_by"]:
-        table[p["color_by"]] = read(inputs[1]).reindex(table["sample"])[p["color_by"]].values
+        table[p["color_by"]] = read(inputs[1], dtype=str).reindex(table["sample"])[p["color_by"]].values
     plt.rcParams.update({"font.size": p["font_size"]})
     fig, ax = plt.subplots(figsize=(p["width"], p["height"]))
     pl.pca(table, x=xn, y=yn, sample_id="sample", label_samples=p["label"], color=p["color_by"] or None,
@@ -48,11 +48,11 @@ def test(directory):
     import pandas as pd
     from pathlib import Path
     d = Path(directory)
-    pd.DataFrame({"gene": ["g1", "g2", "g3"], "S1": [1, 10, 5], "S2": [2, 9, 5], "S3": [9, 1, 5], "S4": [10, 2, 5],
-                  "S5": [100, 100, 100]}).to_csv(d / "m.csv", index=False)
-    pd.DataFrame({"sample": ["S1", "S2", "S3", "S4"], "group": ["a", "a", "b", "b"]}).to_csv(d / "s.csv", index=False)
-    run([str(d / "m.csv"), str(d / "s.csv")], dict(PARAMS, color_by="group", exclude=["S5"], scale=True), None,
+    pd.DataFrame({"gene": ["g1", "g2", "g3"], "001": [1, 10, 5], "002": [2, 9, 5], "003": [9, 1, 5], "004": [10, 2, 5],
+                  "005": [100, 100, 100]}).to_csv(d / "m.csv", index=False)
+    pd.DataFrame({"sample": ["001", "002", "003", "004"], "group": ["a", "a", "b", "b"]}).to_csv(d / "s.csv", index=False)
+    run([str(d / "m.csv"), str(d / "s.csv")], dict(PARAMS, color_by="group", exclude=["005"], scale=True), None,
         [str(d / "p.pdf"), str(d / "p.csv")])
-    out = pd.read_csv(d / "p.csv")
-    assert list(out["sample"]) == ["S1", "S2", "S3", "S4"] and list(out["group"]) == ["a", "a", "b", "b"]
-    assert out["pct_var_x"][0] > 95 and (out["PC1"][:2] < 0).all() and (out["PC1"][2:] > 0).all(), out
+    out = pd.read_csv(d / "p.csv", dtype={"sample": str})
+    assert list(out["sample"]) == ["001", "002", "003", "004"] and list(out["group"]) == ["a", "a", "b", "b"]
+    assert out["pct_var_x"][0] > 95 and len(set((out["PC1"][:2] > 0))) == 1 and (out["PC1"][2:] > 0).ne(out["PC1"][0] > 0).all(), out
