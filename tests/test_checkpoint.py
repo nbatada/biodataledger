@@ -44,6 +44,15 @@ class CheckpointTests(unittest.TestCase):
         exec(report["restore_scripts"]["python"], script)
         self.assertEqual(script["scaled"], [0.5])
 
+    def test_restore_follows_checkpoints_not_later_metadata_revisions(self):
+        first = self.project.checkpoint("load", {"p": [1], "pickle": 2})["objects"][0]["ref"]
+        self.project.checkpoint("update", {"p": [2]})
+        self.project.update_record(first, {"name": "renamed"}, "metadata correction")
+        self.project.save()
+        script = {}
+        exec(self.session()["restore_scripts"]["python"], script)
+        self.assertEqual((script["p"], script["pickle"]), ([2], 2))
+
     def test_changed_object_bytes_fail_restore(self):
         path = Path(self.project.checkpoint("load", {"n": 3})["objects"][0]["path"])
         path.write_bytes(path.read_bytes() + b"x")

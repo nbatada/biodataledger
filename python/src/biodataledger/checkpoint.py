@@ -37,11 +37,13 @@ def checkpoint(project, step, objects=None, next_task=None, refs=None):
 
 
 def _latest(project):
-    latest = {}
+    latest, revised = {}, {}
     for rec in project.state["records"]:
         if rec["kind"] == "data" and isinstance(rec["details"].get(KEY), dict):
-            latest[(rec["details"][KEY]["format"], rec["details"][KEY]["name"])] = rec
-    return latest
+            revised[rec["id"]] = rec
+            if rec["revision"] == 1:
+                latest[(rec["details"][KEY]["format"], rec["details"][KEY]["name"])] = rec["id"]
+    return {key: revised[id] for key, id in latest.items()}
 
 
 def session_objects(project):
@@ -50,17 +52,12 @@ def session_objects(project):
 
 
 def restore_script(project, language):
-    root = json.dumps(str(project.root))
-    items = [item for item in session_objects(project) if item["format"] == LOADERS[language]]
-    if not items:
+    if not any(item["format"] == LOADERS[language] for item in session_objects(project)):
         return None
+    root = json.dumps(str(project.root))
     if language == "r":
-        return "\n".join(["p <- BioDataLedger::ProjectBundle$open(%s)" % root] +
-                         ['%s <- readRDS(p$resolve_data(ref = "%s", verify = "sha256")$path)' % (item["name"], item["ref"])
-                          for item in items]) + "\n"
-    return "\n".join(["import pickle", "from biodataledger import ProjectBundle", "p = ProjectBundle.open(%s)" % root] +
-                     ['%s = pickle.loads(p.resolve_data(ref="%s", verify="sha256").path.read_bytes())' % (item["name"], item["ref"])
-                      for item in items]) + "\n"
+        return "BioDataLedger::ProjectBundle$open(%s)$restore()\n" % root
+    return '__import__("biodataledger").ProjectBundle.open(%s).restore(globals())\n' % root
 
 
 def restore(project, namespace):

@@ -1,12 +1,15 @@
 # Per-step checkpoints and restore of saved objects into a new, empty R console.
 .checkpoint_key <- "session_object"
 .checkpoint_latest <- function(state, format) {
-  latest <- list()
+  latest <- list(); revised <- list()
   for (rec in state$records) {
     info <- rec$details[[.checkpoint_key]]
-    if (identical(rec$kind, "data") && is.list(info) && identical(info$format, format)) latest[[info$name]] <- rec
+    if (identical(rec$kind, "data") && is.list(info) && identical(info$format, format)) {
+      revised[[rec$id]] <- rec
+      if (rec$revision == 1L) latest[[info$name]] <- rec$id
+    }
   }
-  latest
+  lapply(latest, function(id) revised[[id]])
 }
 .checkpoint <- function(state, project, event, step, objects, next_task, refs) {
   if (!.design_text(step)) .fail("Step text required")
