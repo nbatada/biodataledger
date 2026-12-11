@@ -425,7 +425,7 @@ _CMD = re.compile(r"""\bcmd\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\
 
 def _command_kind(command):
     programs = {next((w for w in part.split() if "=" not in w), "").rsplit("/", 1)[-1]
-                for part in re.split(r"&&|\|\||[;|\n(]", command)}
+                for part in re.split(r"&&|\|\||[;|\n(]|\\n", command)}
     if any(p.startswith("bdl") for p in programs) or programs & _KINDS[0][1] and _BDL_CODE.search(command):
         return "bdl"
     return next((kind for kind, names in _KINDS if programs & names), "other")
@@ -436,8 +436,8 @@ def _stamp(value):
 
 
 def _codex_calls(payload):
-    if payload.get("type") == "custom_tool_call":
-        commands = [json.loads(m) if m[0] == '"' else m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
+    if payload.get("type") == "custom_tool_call" and payload.get("name") == "exec":
+        commands = [m[1:-1] for m in _CMD.findall(payload.get("input", ""))]
         tools = re.findall(r"\btools\.(\w+)", payload.get("input", ""))
         unlisted = max(tools.count("exec_command") - len(commands), 0)
         return ([_command_kind(c) for c in commands] + ["other"] * unlisted +
@@ -461,13 +461,16 @@ def _codex_family(path):
         with candidate.open(encoding="utf-8") as handle:
             meta = json.loads(handle.readline()).get("payload", {})
         metas[candidate] = (meta.get("id"), meta.get("parent_thread_id"))
-    family, ids = [path], {metas.get(path, (None,))[0]}
-    while True:
+    with path.open(encoding="utf-8") as handle:
+        ids = {json.loads(handle.readline()).get("payload", {}).get("id")}
+    family = [path]
+    while None not in ids:
         children = [p for p, (own, parent) in metas.items() if parent in ids and own not in ids]
         if not children:
             return family
         family += children
         ids |= {metas[p][0] for p in children}
+    return family
 
 
 def _claude_family(path):

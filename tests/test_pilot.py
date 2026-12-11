@@ -179,8 +179,16 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(pilot._command_kind(command), kind)
         batch = {"type": "custom_tool_call", "input": 'await tools.exec_command({cmd:"rg x ."}); '
                  'await tools.apply_patch(p); await tools.view_image(i); await tools.exec_command({cmd: c})'}
-        self.assertEqual(pilot._codex_calls(batch), ["search", "other", "edit", "read"])
+        self.assertEqual(pilot._codex_calls(dict(batch, name="exec")), ["search", "other", "edit", "read"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "apply_patch", "input": "*** cmd: x"}), ["edit"])
+        self.assertEqual(pilot._codex_calls({"type": "custom_tool_call", "name": "exec",
+                                             "input": r'tools.exec_command({cmd: "printf \x41"})'}), ["other"])
         self.assertNotIn("secret", json.dumps(reading))
+        copy = self.root / "session.jsonl"
+        copy.write_text((day / "rollout-root.jsonl").read_text())
+        self.write_log(day / "rollout-other.jsonl", [
+            {"timestamp": "2026-12-11T10:00:00.000Z", "type": "session_meta", "payload": {"id": "other"}}])
+        self.assertEqual(pilot.agent_log([str(copy)])["logs"], [str(copy), str(day / "rollout-child.jsonl")])
 
     def test_agent_log_reads_claude_code_and_records_into_ticket_window(self):
         log = self.root / "session.jsonl"
