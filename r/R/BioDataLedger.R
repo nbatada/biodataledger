@@ -1316,8 +1316,8 @@ ProjectBundle <- local({
       out$evidence <- .analytical_evidence(rec)
       out
     }
-    run_analysis <- function(analysis_ref, entry_point, outputs = list(), seeds = NULL,
-                             verify_inputs = TRUE, verify_code = TRUE, object_checks = list()) {
+    run_analysis_capture <- function(analysis_ref, entry_point, outputs, seeds, verify_inputs, verify_code, object_checks,
+                                     rerun_output_parents = NULL) {
       template_ref <- .ref(state, analysis_ref)
       template <- .record(state, template_ref)
       if (template$kind != "analysis" || !is.character(entry_point) || length(entry_point) != 1L ||
@@ -1332,7 +1332,16 @@ ProjectBundle <- local({
         ref <- .ref(state,spec$ref); if (.record_kind(state,ref)!="data" || !any(vapply(template$inputs,function(x)identical(x,ref),logical(1)))) .fail("Object check ref must be an analysis input")
         spec$ref <- ref; spec
       })
-      specs <- .execution_output_specs(outputs, root)
+      specs <- .execution_output_specs(outputs, root, state)
+      if (!is.null(rerun_output_parents)) {
+        if (length(rerun_output_parents) != length(specs)) .fail("Rerun parent slots must match outputs")
+        rerun_output_parents <- .arr(lapply(seq_along(specs), function(i) {
+          if (specs[[i]]$kind != "figure") return(NULL)
+          ref <- .ref(state, rerun_output_parents[[i]])
+          if (.record_kind(state, ref) != "figure") .fail("Rerun parent must be a figure")
+          ref
+        }))
+      }
       code <- template$code[[1L]]
       receipt <- .obj(version = .execution_version, status = "started", template_ref = .copy(template_ref),
         run_ref = .obj(project_id = state$project$id, id = .next_id(state, "analysis"), revision = 1L), receipt_ref = NULL, started_at_utc = .now(), ended_at_utc = NULL,
@@ -1345,6 +1354,9 @@ ProjectBundle <- local({
         input_checkpoints = .obj(version="biodataledger-input-checkpoints/1",checks=list()),
         input_consumption = "unknown", scientific_validity = "unknown", downstream_consumption = "unknown",
         error = NULL)
+      if (length(object_checks)) receipt$object_check_specs <- .arr(lapply(object_checks, function(spec)
+        .obj(ref = spec$ref, assay = spec$assay, layer = spec$layer)))
+      if (!is.null(rerun_output_parents)) receipt$rerun_output_parents <- rerun_output_parents
       run <- .copy(template); run$id <- receipt$run_ref$id; run$revision <- 1L
       receipt$receipt_ref <- .copy(receipt$run_ref)
       run$name <- paste0(template$name, " execution"); run$created_at <- .now()
@@ -1433,27 +1445,58 @@ ProjectBundle <- local({
         if (is.null(result) && !is.null(postcheck)) result <- postcheck
       }
       capture_failure <- NULL
-      captured <- lapply(seq_along(specs), function(i) {
-        spec <- specs[[i]]; item <- .execution_output_view(spec)
+      captured <- lapply(specs, function(spec) {
+        item <- .execution_output_view(spec)
         if (!file.exists(spec$path) || dir.exists(spec$path)) {item$status <- "missing"; return(item)}
         digest <- tryCatch(.hash(spec$path), error = function(e) e)
         if (inherits(digest, "error")) {item$status <- "unreadable"; item$error <- .execution_text(digest); return(item)}
         item$digest <- digest; item$status <- "observed"
-        registered <- tryCatch(if (identical(spec$kind, "result"))
-          register_result(spec$path, run_ref, hash = TRUE) else register_figure(spec$path, type = spec$type, analysis = run_ref),
-          error = function(e) e)
-        if (inherits(registered, "error")) {item$status <- "registration_failed"; item$error <- .execution_text(registered); capture_failure <<- item$error}
-        else if (!identical(tolower(.record(state, registered)$sha256), tolower(digest))) {
-          item$status <- "registration_failed"; item$error <- "Registered output digest mismatch"; capture_failure <<- item$error
-        } else {item$status <- "registered"; item$record_ref <- registered}
         item
       })
+      siblings <- vapply(specs, function(x) !is.null(x$rendering_output), logical(1))
+      for (i in seq_along(captured)) {
+        spec <- specs[[i]]; item <- captured[[i]]
+        if (!identical(item$status, "observed")) next
+        registered <- tryCatch({
+          if (identical(spec$kind, "result")) register_result(spec$path, run_ref, hash = TRUE) else {
+            sources <- .copy(spec$figure_sources)
+            if (!is.null(sources) && is.null(sources$generating_code)) sources$generating_code <- .obj(record = run_ref, index = 0L)
+            register_figure(spec$path, type = spec$type, analysis = run_ref, figure_sources = sources)
+          }
+        }, error = function(e) e)
+        if (inherits(registered, "error")) {item$status <- "registration_failed"; item$error <- .execution_text(registered); capture_failure <- item$error}
+        else if (!identical(tolower(.record(state, registered)$sha256), tolower(item$digest))) {
+          item$status <- "registration_failed"; item$error <- "Registered output digest mismatch"; capture_failure <- item$error
+        } else {item$status <- "registered"; item$record_ref <- registered}
+        captured[[i]] <- item
+      }
       receipt$outputs <- .arr(captured)
       if (!is.null(result)) fail_terminal("failed", conditionMessage(result))
       if (any(vapply(captured, function(x) !identical(x$status, "registered"), logical(1))))
         fail_terminal("incomplete", if (is.null(capture_failure)) "Declared output missing or unreadable" else capture_failure)
+      # Complete the newly staged figure declarations before the terminal save.
+      links <- lapply(which(siblings), function(i) {
+        fig <- captured[[i]]$record_ref
+        sources <- .record(state, fig)$details[[.figure_sources_key]]
+        if (is.null(sources)) sources <- .obj()
+        if (is.null(sources$generating_code)) sources$generating_code <- .obj(record = run_ref, index = 0L)
+        sources$relationship <- "declared"
+        sources$rendering_inputs <- list(captured[[specs[[i]]$rendering_output]]$record_ref)
+        list(ref = fig, sources = .sources_normalize(state, sources))
+      })
+      for (link in links) {
+        key <- .result_id(link$ref)
+        position <- get(key, attr(state, "record_index")$exact, inherits = FALSE)
+        state$records[[position]]$details[[.figure_sources_key]] <<- link$sources
+        rm(list = key, envir = result_graph$indexed)
+        .result_index_record(result_graph, state, state$records[[position]])
+      }
       final <- terminal("succeeded")
       final
+    }
+    run_analysis <- function(analysis_ref, entry_point, outputs = list(), seeds = NULL,
+                             verify_inputs = TRUE, verify_code = TRUE, object_checks = list()) {
+      run_analysis_capture(analysis_ref, entry_point, outputs, seeds, verify_inputs, verify_code, object_checks)
     }
     get_execution <- function(ref) {
       rec <- .record(state, ref)
@@ -1629,7 +1672,7 @@ ProjectBundle <- local({
       state <<- .index_state(proposed)
       event("set_context"); invisible(NULL)
     }
-    set_next_task <- function(text, refs = NULL) {
+    task_text <- function(text, refs) {
       if (!is.character(text) || length(text) != 1L || is.na(text)) .fail("next task text required")
       text <- iconv(text, to = "UTF-8")
       if (is.na(text)) .fail("next task text must be valid UTF-8")
@@ -1649,8 +1692,9 @@ ProjectBundle <- local({
         paste0(record$id, "@", sprintf("%.0f", record$revision))
       }, character(1L))
       if (length(mentions)) text <- paste0(text, "\nRefs: ", paste(mentions, collapse = ", "))
-      set_context(.obj(next_task = text))
+      text
     }
+    set_next_task <- function(text, refs = NULL) set_context(.obj(next_task = task_text(text, refs)))
     update_record <- function(ref, changes, reason) {
       rec <- .record(state, ref)
       if (rec$kind == "design") .fail("Use set_design to revise design")
@@ -2418,8 +2462,9 @@ ProjectBundle <- local({
     self$preview_export <- function(mode, include = list(), exclude = NULL, redact = NULL) .preview_export(root, state, dirty, mode, include, exclude, redact)
     self$export_zip <- function(plan, path) .export_zip(root, state, dirty, plan, path)
     self$checkpoint <- function(step, objects = list(), next_task = NULL, refs = NULL)
-      .checkpoint(state, self, event, step, objects, next_task, refs)
-    self$restore <- function(envir = globalenv()) .checkpoint_restore(state, resolve_data, envir)
+      .checkpoint(state, self, event, task_text, step, objects, next_task, refs)
+    self$restore <- function(envir = globalenv(), checkpoint_id = NULL)
+      .checkpoint_restore(state, resolve_data, envir, checkpoint_id)
     structure(self, class = "ProjectBundle",
               overview = function() .project_overview(root, state, self$timeline))
   }

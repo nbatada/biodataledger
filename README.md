@@ -8,7 +8,7 @@ With the updated Python client, run `bdl-find` in the project directory for its 
 
 ## Install
 
-**[Download the latest R package (.tar.gz)](https://raw.githubusercontent.com/nbatada/biodataledger/main/latest/BioDataLedger.tar.gz)**. Keep the file compressed. In a fresh R session, run:
+**[Download the R package (0.23.0 .tar.gz)](https://raw.githubusercontent.com/nbatada/biodataledger/main/latest/BioDataLedger.tar.gz)**. Keep the file compressed. In a fresh R session, run:
 
 ```r
 install.packages(file.choose(), repos = NULL, type = "source")
@@ -29,7 +29,7 @@ that figure's links even if a newer table has the same name.
 To install the Python client and optional ticket timer, run this in the terminal on the machine doing the analysis:
 
 ```bash
-python -m pip install --force-reinstall --no-deps "git+https://github.com/nbatada/biodataledger.git@17859a3cd31742d1c2f6e09bb696e3b227b48934#subdirectory=python"
+python -m pip install --force-reinstall --no-deps "git+https://github.com/nbatada/biodataledger.git@f81df97895a23015ffbffb0c83e8e57cfc284c12#subdirectory=python"
 ```
 
 At dispatch, start one log and pass its path to the implementer:

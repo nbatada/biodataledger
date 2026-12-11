@@ -23,7 +23,7 @@ and `upstream_not_rerun`. Otherwise edit only the script the recipe names.
 
 After each completed step call `p$checkpoint(step, objects = list(...), next_task = ...)`
 (Python `p.checkpoint(step, objects={...}, next_task=...)`) with the objects the
-step created that would be slow to recompute. It saves the registry too. After a
+step created or changed in place that would be slow to recompute. It saves the registry too. After a
 crashed chat, run `bdl-resume --session`, run its `restore_scripts` entry for the
 session language, and continue from `next_task`.
 [Resume after a crashed chat](../RESUMING.md#resume-after-a-crashed-chat).

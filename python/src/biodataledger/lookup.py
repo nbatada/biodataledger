@@ -130,9 +130,12 @@ def find(project, query=None, limit=5):
         purposes.setdefault(_text(ref), []).append(purpose)
     latest = [rec for rec in project._latest() if rec["kind"] in _KIND_RANK and rec["status"] == "active"
               and HELPER_KEY not in rec["details"] and "execution_receipt" not in rec["details"]]
+    candidates = {_text(rec): rec for rec in latest}
+    for ref in sorted(purposes.keys() - candidates.keys()):
+        candidates[ref] = project._record(ref, "data")
     if query is None or not query.strip():
         changed, checked = [], 0
-        for rec in latest:
+        for rec in candidates.values():
             if rec["locator"] is not None:
                 checked += 1
                 state = _file(project, rec["locator"], rec["size"], rec["created_at"])
@@ -148,15 +151,17 @@ def find(project, query=None, limit=5):
                  for purpose, ref in sorted(project.state["current"].items())]
         return _fit(report, "current", cards, BRIEF_BYTES)
     terms = sorted(_words(query))
+    selected = project.state["current"].get(query.strip())
+    selected_ref = _text(selected) if selected else None
     scored = []
-    for rec in latest:
+    for rec in candidates.values():
         words = _haystack(project, rec, purposes)
         hits = [t for t in terms if t in words or len(t) >= 3 and any(w.startswith(t) for w in words)]
-        if hits:
+        if hits or _text(rec) == selected_ref:
             scored.append((rec, hits))
     scored.sort(key=lambda item: (item[0]["id"], item[0]["revision"]), reverse=True)
     scored.sort(key=lambda item: item[0]["created_at"], reverse=True)
-    scored.sort(key=lambda item: (-len(item[1]), _KIND_RANK[item[0]["kind"]]))
+    scored.sort(key=lambda item: (_text(item[0]) != selected_ref, -len(item[1]), _KIND_RANK[item[0]["kind"]]))
     report = {"query": query, "terms": terms, "matched": len(scored), "file_check": "size_mtime", "items": [], "truncated": False}
     cards = [dict(_card(project, rec, purposes), hits=hits) for rec, hits in scored[:limit]]
     report = _fit(report, "items", cards, FIND_BYTES)

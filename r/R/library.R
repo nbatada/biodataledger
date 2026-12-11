@@ -1,4 +1,5 @@
 .bdl_lib_fields <- c("PURPOSE", "INPUTS", "OUTPUTS", "LIMITATIONS", "PARAMS")
+.bdl_plot_table_tag <- "bdl-plot-table-output-2"
 
 .bdl_lib_root <- function(library) {
   if (is.null(library) || !nzchar(library)) library <- Sys.getenv("BDL_SCRIPT_LIBRARY")
@@ -51,6 +52,11 @@ bdl_run_script <- function(project, name, inputs, params = list(), outputs = NUL
   analysis <- project$register_analysis(label, refs, code = snapshot$files[[1L]]$path, method = label,
                                         params = replace(defaults, names(params), params), helper_refs = list(helper))
   if (is.null(outputs)) outputs <- list(list(path = paste0(name, ".pdf"), kind = "figure", type = name))
+  if (.bdl_plot_table_tag %in% unlist(h$tags) && length(outputs) >= 2L &&
+      all(vapply(outputs[1:2], .is_obj, logical(1))) &&
+      identical(outputs[[1L]]$kind, "figure") && identical(outputs[[2L]]$kind, "result") &&
+      !any(c("figure_sources", "rendering_output") %in% names(outputs[[1L]])))
+    outputs[[1L]]$rendering_output <- 2L
   project$run_analysis(analysis, "run", outputs, seeds)
 }
 
@@ -62,6 +68,8 @@ bdl_publish_script <- function(path, note, library = NULL) {
   script <- new.env(parent = globalenv()); sys.source(path, envir = script)
   if (!all(vapply(c(.bdl_lib_fields, "run", "test"), exists, logical(1), envir = script, inherits = FALSE)))
     .fail(paste("script must define", paste(.bdl_lib_fields, collapse = ", "), ", run and test"))
+  plot_table <- script$PLOT_TABLE_OUTPUT
+  if (!is.null(plot_table) && (!.is_int(plot_table) || plot_table != 2L)) .fail("PLOT_TABLE_OUTPUT must be 2")
   work <- tempfile("bdl-script-test-"); dir.create(work); on.exit(unlink(work, recursive = TRUE), add = TRUE)
   tryCatch(script$test(work), error = function(e) .fail(paste0("TEST_FAILED: ", basename(path), ": ", conditionMessage(e))))
   lib <- if (dir.exists(file.path(root, ".nb_project_bundle"))) ProjectBundle$open(root) else ProjectBundle$create("Script library", root)
@@ -73,7 +81,7 @@ bdl_publish_script <- function(path, note, library = NULL) {
                    outputs = script$OUTPUTS, example = paste0("bdl_run_script(project, '", name, "', list(REF), list(NAME = VALUE))"),
                    limitations = script$LIMITATIONS)
   ref <- lib$register_helper(name, language = "R", purpose = script$PURPOSE, contract = contract, source = basename(path),
-                             function_name = "run", tags = list("bdl-script"),
+                             function_name = "run", tags = if (is.null(plot_table)) list("bdl-script") else list("bdl-script", .bdl_plot_table_tag),
                              ref = if (is.null(prior)) NULL else .make_ref(.bdl_lib_state(root), prior$rec), reason = note)
   lib$save_and_confirm()
   list(name = name, version = ref$revision, language = "R", note = note)

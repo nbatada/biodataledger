@@ -52,9 +52,9 @@ jobs:
           R CMD check --no-manual "BioDataLedger_${bdl_version}.tar.gz"
           grep -q "^Status: OK" BioDataLedger.Rcheck/00check.log
   linux-pilot:
-    name: Standalone ticket pilot on Linux
+    name: Ticket pilot and native registry repairs on Linux
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -73,3 +73,18 @@ jobs:
           bdl-pilot accept --path "$ticket" --decision accepted
           bdl-pilot-report "$ticket" --out "$RUNNER_TEMP/review.html"
           test -s "$RUNNER_TEMP/review.html"
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+        with:
+          r-version: '4.5.3'
+          use-public-rspm: true
+      - name: Test installed native registry clients
+        shell: bash
+        run: |
+          Rscript -e 'install.packages(c("jsonlite", "digest", "zip", "uuid", "stringi"))'
+          mkdir -p "$RUNNER_TEMP/bdl-r"
+          R CMD INSTALL -l "$RUNNER_TEMP/bdl-r" r
+          export BDL_R_LIB="$RUNNER_TEMP/bdl-r" R_LIBS="$RUNNER_TEMP/bdl-r"
+          for test in lookup checkpoint recipe purpose_audit_fixes; do
+            Rscript --vanilla "r/tests/$test.R"
+            python -m unittest discover -s tests -p "test_$test.py" -v
+          done

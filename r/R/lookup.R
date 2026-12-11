@@ -110,8 +110,10 @@
   latest <- lapply(sort(ls(index), method = "radix"), function(id) state$records[[get(id, index, inherits = FALSE)]])
   latest <- Filter(function(r) r$kind %in% names(.lookup_kinds) && identical(r$status, "active") &&
                      is.null(r$details[[.helper_key]]) && is.null(r$details$execution_receipt), latest)
+  extra_refs <- sort(setdiff(as.character(names(purposes)), vapply(latest, .ref_text, character(1))), method = "radix")
+  candidates <- c(latest, lapply(extra_refs, function(ref) .record(state, ref)))
   if (is.null(query) || !nzchar(trimws(query))) {
-    located <- Filter(function(r) !is.null(r$locator), latest)
+    located <- Filter(function(r) !is.null(r$locator), candidates)
     changed <- list()
     for (r in located) {
       status <- .lookup_file(root, state, r$locator, r$size, r$created_at)
@@ -131,16 +133,19 @@
   }
   terms <- sort(.lookup_words(query), method = "radix")
   scored <- list()
-  for (r in latest) {
+  selected <- current[[trimws(query)]]
+  selected_ref <- if (is.null(selected)) NULL else .ref_text(selected)
+  for (r in candidates) {
     words <- .lookup_haystack(state, r, purposes)
     hits <- Filter(function(t) t %in% words || nchar(t) >= 3L && any(startsWith(words, t)), terms)
-    if (length(hits)) scored[[length(scored) + 1L]] <- list(rec = r, hits = hits)
+    if (length(hits) || identical(.ref_text(r), selected_ref)) scored[[length(scored) + 1L]] <- list(rec = r, hits = hits)
   }
   if (length(scored)) {
     field <- function(f) vapply(scored, f, if (is.character(f(scored[[1]]))) character(1) else numeric(1))
-    scored <- scored[order(-field(function(s) length(s$hits)), field(function(s) .lookup_kinds[[s$rec$kind]]),
+    scored <- scored[order(vapply(scored, function(s) !identical(.ref_text(s$rec), selected_ref), logical(1)),
+                           -field(function(s) length(s$hits)), field(function(s) .lookup_kinds[[s$rec$kind]]),
                            field(function(s) s$rec$created_at), field(function(s) s$rec$id), field(function(s) s$rec$revision),
-                           decreasing = c(FALSE, FALSE, TRUE, TRUE, TRUE), method = "radix")]
+                           decreasing = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE), method = "radix")]
   }
   report <- .obj(query = query, terms = .arr(terms), matched = length(scored), file_check = "size_mtime", items = .arr(), truncated = FALSE)
   cards <- lapply(utils::head(scored, limit), function(s) {

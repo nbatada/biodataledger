@@ -1,6 +1,7 @@
 PURPOSE = "Clustered heatmap of selected or top-variance features across samples"
 INPUTS = "1: CSV/TSV matrix, first column feature id, one column per sample"
 OUTPUTS = "1: figure (format from extension); optional 2: plot table CSV of the plotted values in plotted order"
+PLOT_TABLE_OUTPUT = 2
 LIMITATIONS = "Row z-scores and average-linkage Euclidean clustering on the plotted values; no statistical feature selection"
 PARAMS = {"features": [], "n_top_var": 50, "log1p": False, "zscore": True, "cluster_rows": True, "cluster_cols": True,
           "exclude": [], "cmap": "RdBu_r", "title": "", "font_size": 8, "width": 6, "height": 6}

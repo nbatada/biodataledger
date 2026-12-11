@@ -64,7 +64,7 @@ upgrade silently. To see which figures were made with an older version:
 bdl-scripts outdated
 ```
 
-Rerun those figures with the current version when you choose to.
+For existing libraries, publish the updated volcano script as a new version to preserve numeric-looking feature IDs such as `001`. Use `bdl-scripts outdated` to identify figures made with an earlier version. Rerun selected figures with the corrected script and their recorded parameters. A recipe rerun uses the originally recorded script version.
 
 ## Write a script
 
@@ -72,6 +72,11 @@ One file, Python or R, defining `PURPOSE`, `INPUTS`, `OUTPUTS`, `LIMITATIONS`,
 `PARAMS` (defaults), `run(inputs, params, seeds, outputs)` and `test(directory)`.
 `run` receives input paths and writes `outputs[0]` (and `outputs[1]` if given).
 Every visual or analytical choice an agent may need to change belongs in `PARAMS`.
+Declare `PLOT_TABLE_OUTPUT = 2` in Python or `PLOT_TABLE_OUTPUT <- 2L` in R when
+the second output contains the plotted values. Publishing records this declaration
+with the script version. When the run requests that second output as a result,
+the figure links to that exact result. The PCA, heatmap and volcano starters
+declare a plot table. The QC violin starter produces a separate summary.
 The starter scripts in [library/python](../library/python) and [library/R](../library/R)
 draw with the existing `biodataledger.pl` and `bdl_pl_*` renderers.
 

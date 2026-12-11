@@ -15,15 +15,16 @@
 
 .execution_ref_text <- function(ref) paste0(ref$id, "@", ref$revision)
 
-.execution_output_specs <- function(outputs, root) {
+.execution_output_specs <- function(outputs, root, state) {
   if (!.is_arr(outputs) || length(outputs) > 100L) .fail("Outputs must be an array of at most 100 items")
   seen <- character()
-  lapply(outputs, function(output) {
-    if (!.is_obj(output) || !all(names(output) %in% c("path", "kind", "type")) ||
+  specs <- lapply(outputs, function(output) {
+    if (!.is_obj(output) || !all(names(output) %in% c("path", "kind", "type", "figure_sources", "rendering_output")) ||
         !all(c("path", "kind") %in% names(output)) || !is.character(output$path) ||
         length(output$path) != 1L || grepl("^[A-Za-z][A-Za-z0-9+.-]*:", output$path) || !output$kind %in% c("result", "figure") ||
         (identical(output$kind, "figure") && (!is.character(output$type) || length(output$type) != 1L || !nzchar(output$type))) ||
-        (identical(output$kind, "result") && !is.null(output$type))) .fail("Invalid output declaration")
+        (identical(output$kind, "result") && (!is.null(output$type) ||
+          any(c("figure_sources", "rendering_output") %in% names(output))))) .fail("Invalid output declaration")
     requested <- if (startsWith(output$path, "/")) output$path else file.path(root, output$path)
     parent <- dirname(requested)
     if (!dir.exists(parent)) .fail("Output parent directory is unavailable")
@@ -33,13 +34,28 @@
     link <- Sys.readlink(path)
     if ((!startsWith(output$path, "/") && !startsWith(path, project)) || startsWith(path, registry) || path %in% seen || file.exists(path) || (!is.na(link) && nzchar(link)) || !dir.exists(dirname(path))) .fail("Output path is unavailable")
     seen <<- c(seen, path)
-    .obj(path = path, kind = output$kind, type = output$type)
+    output$path <- path
+    if ("figure_sources" %in% names(output)) output$figure_sources <- .sources_normalize(state, output$figure_sources)
+    if ("rendering_output" %in% names(output)) {
+      slot <- output$rendering_output
+      if (!.is_int(slot, positive = TRUE) || slot > length(outputs)) .fail("rendering_output must be a 1-based output position")
+      if (!is.null(output$figure_sources$rendering_inputs)) .fail("Choose either rendering_inputs or rendering_output")
+      output$rendering_output <- as.integer(slot)
+    }
+    output
   })
+  for (spec in specs) {
+    slot <- spec$rendering_output
+    if (!is.null(slot) && !identical(specs[[slot]]$kind, "result")) .fail("rendering_output must select a result")
+  }
+  specs
 }
 
 .execution_output_view <- function(spec) {
   out <- .obj(path = spec$path, kind = spec$kind, status = "not_observed")
   if (!is.null(spec$type)) out$type <- spec$type
+  if (!is.null(spec$figure_sources)) out$figure_sources <- spec$figure_sources
+  if (!is.null(spec$rendering_output)) out$rendering_output <- spec$rendering_output
   out
 }
 
@@ -133,6 +149,17 @@
           target <- tryCatch(.record(state, item$record_ref), error = function(e) NULL)
           if (is.null(target) || !identical(target$sha256, item$digest) || (item$kind == "result" && (target$kind != "data" || !identical(target$scope$transformation_ref, receipt$run_ref))) ||
               (item$kind == "figure" && (target$kind != "figure" || !identical(target$analysis, receipt$run_ref) || !identical(target$type, item$type)))) return(FALSE)
+        }
+      }
+      parents <- receipt$rerun_output_parents
+      if (!is.null(parents)) {
+        if (!.is_arr(parents) || length(parents) != length(receipt$outputs)) return(FALSE)
+        for (i in seq_along(parents)) {
+          parent <- parents[[i]]
+          if (receipt$outputs[[i]]$kind == "figure") {
+            .validate_ref_shape(state, parent)
+            if (.record_kind(state, parent) != "figure") return(FALSE)
+          } else if (!is.null(parent)) return(FALSE)
         }
       }
       if (receipt$status == "succeeded" && any(vapply(receipt$outputs, function(x) !identical(x$status, "registered"), logical(1)))) return(FALSE)

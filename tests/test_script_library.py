@@ -1,4 +1,5 @@
 from pathlib import Path
+import csv
 import json
 import os
 import runpy
@@ -7,9 +8,11 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
+from unittest.mock import patch
 
 from biodataledger import BundleError, ProjectBundle
 from biodataledger.library import catalog, main, outdated, publish, run_script
+from biodataledger.recipe import rerun_figure
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / "library" / "python"
@@ -51,6 +54,25 @@ class ScriptLibraryTests(unittest.TestCase):
         self.assertEqual(helper["foreign_refs"][0]["ref"]["revision"], 1)
         self.assertEqual(helper["code"][0]["sha256"], run.code[0]["sha256"])
 
+    def test_volcano_preserves_exact_feature_ids(self):
+        import csv
+        publish(SCRIPTS / "volcano.py", "test numeric-looking identifiers", self.lib)
+        for filename, sep, columns, params in (
+            ("default.csv", ",", ["gene", "log2FoldChange", "padj"], {}),
+            ("named.tsv", "\t", ["log2FoldChange", "gene", "padj"], {"label_col": "gene"}),
+        ):
+            with (self.root / filename).open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=columns, delimiter=sep)
+                writer.writeheader()
+                for gene in ("1", "001", "002", "003"):
+                    writer.writerow({"gene": gene, "log2FoldChange": 2, "padj": 0.01})
+            data = self.p.register_data(filename, "result")
+            run_script(self.p, "volcano", [data], dict(params, exclude=["001"]),
+                       [{"path": filename + ".pdf", "kind": "figure", "type": "volcano"},
+                        {"path": filename + ".csv", "kind": "result"}], library=self.lib)
+            with (self.root / (filename + ".csv")).open() as stream:
+                self.assertEqual([row["gene"] for row in csv.DictReader(stream)], ["1", "002", "003"])
+
     def test_unknown_param_and_failing_test_are_refused(self):
         publish(SCRIPTS / "volcano.py", "initial", self.lib)
         with self.assertRaisesRegex(BundleError, "PARAM_NOT_EXPOSED: colour"):
@@ -60,6 +82,29 @@ class ScriptLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, "TEST_FAILED"):
             publish(broken, "flip", self.lib)
         self.assertEqual(catalog(self.lib)[0]["version"], 1)
+
+    def test_plot_table_link_follows_library_rerun(self):
+        from biodataledger import pl
+
+        publish(SCRIPTS / "volcano.py", "initial", self.lib)
+        with patch.object(pl, "volcano", wraps=pl.volcano) as draw:
+            original = run_script(self.p, "volcano", [self.de], {"exclude": ["C"]},
+                [{"path": "v.pdf", "kind": "figure", "type": "volcano"},
+                 {"path": "v.csv", "kind": "result"}], library=self.lib)
+            figure, table = [item["record_ref"] for item in original["outputs"]]
+            new = rerun_figure(self.p, figure, {"exclude": ["D"]})
+        reopened = ProjectBundle.open(self.root)
+        refs = [figure, new["figure_ref"]]
+        tables = [table, new["outputs"][1]["record_ref"]]
+        self.assertNotEqual(*tables)
+        for idx, (fig_ref, table_ref) in enumerate(zip(refs, tables)):
+            self.assertEqual(reopened.get_figure(fig_ref).rendering_inputs, [table_ref])
+            path = reopened.resolve_data(ref=table_ref, verify="sha256").path
+            with path.open(newline="") as stream:
+                rows = [row["gene"] for row in csv.DictReader(stream)]
+            self.assertEqual(rows, list(draw.call_args_list[idx].args[0]["gene"]))
+        self.assertEqual(list(draw.call_args_list[0].args[0]["gene"]), ["A", "B", "D"])
+        self.assertEqual(list(draw.call_args_list[1].args[0]["gene"]), ["A", "B", "C"])
 
     def test_new_version_is_reported_outdated_and_old_version_can_be_pinned(self):
         publish(SCRIPTS / "volcano.py", "initial", self.lib)

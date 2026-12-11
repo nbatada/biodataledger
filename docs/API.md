@@ -215,27 +215,35 @@ Record one completed analysis step and commit all pending edits in the same
 save. Each named object is written to `results/objects/NAME-DIGEST.pkl`
 (Python pickle) or `.rds` (R `saveRDS`, uncompressed for write speed) and registered as hashed DATA with role
 `session_object`. An object whose bytes match its latest checkpoint reuses that
-record. `next_task` and `refs` behave as in `save`. Returns the step, each
-object's name, ref and path, and the new registry revision. Names must be valid
-identifiers. Pass only objects created or changed in this step. Python refuses
+record. `next_task` and `refs` behave as in `save`. Returns a checkpoint ID, the
+step, each object's name, ref and path, and the new registry revision. Names must
+be valid identifiers. Pass the objects you want to recover together, including
+any objects from earlier steps you still need. Python refuses
 an object whose class or function is defined only in the console (`__main__`),
 because a new console could not load it.
 
 ### restore
 
 ```text
-Python  p.restore(globals())
-R       p$restore()        # envir = globalenv()
+Python  p.restore(globals(), checkpoint_id=None)
+R       p$restore(envir = globalenv(), checkpoint_id = NULL)
 ```
 
-Load the latest checkpointed object of each name for this language into the
-namespace, after verifying its SHA-256. Returns the names loaded. Nothing is
-recomputed. Objects that were never checkpointed are not restored. An imported
-project refuses to restore, since loading a pickle from another sender can run
-its code.
+Load the latest checkpointed object of each name for this language, so objects
+saved at earlier steps come back after a crash. `checkpoint_id` instead loads
+only the objects saved together at that one checkpoint.
+The Python destination is a dict and the R destination is an environment.
+Restore verifies and loads all selected files before replacing any destination
+bindings. It returns the names loaded. An imported project refuses to restore,
+since loading a pickle from another sender can run its code.
 `bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
-`current_data`, `objects` and `restore_scripts` (`python` and `r` code, or null)
-to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
+`current_data`, the latest (or `--checkpoint` selected) `checkpoint` and its task
+source, `checkpoint_status` (`cumulative` or `exact`), `objects` and
+`restore_scripts` (`python` and `r` code, or null) to the resume report. Each
+object lists `saved_at_step`, `saved_at_checkpoint` and `saved_at`: the step
+that first saved those bytes, or null for objects saved before 0.23.0. Check
+these before using objects from different steps together. Withdrawn (inactive)
+objects are skipped. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
 
 ### set_next_task
 
@@ -922,6 +930,8 @@ R       p$run_analysis(analysis_ref, entry_point, outputs = list(), seeds = NULL
 ```
 
 Explicitly execute one trusted native source file already registered as the analysis's single code snapshot. Specify the named `entry_point`. The function receives `inputs` (exact local paths), `params`, `seeds`, and requested `outputs` (paths). Each output descriptor has a new `path` and `kind="result"` or `kind="figure"` with `type`. Parents must exist. The wrapper executes the snapshot's top-level code and callback with native process permissions. Pass only code authorized for execution. Seeds are supplied declarations for the code to apply.
+
+Figure outputs can include the `figure_sources` declaration accepted by `register_figure`. Use exact DATA refs in `rendering_inputs` and set `relationship` to `"declared"` to identify existing plotting tables. Use `rendering_output` instead of `rendering_inputs` to link to a result made by the same callback. The value is the 1-based position of its result output descriptor. The link requires a successful run with all outputs registered. See [figure recipes](RECIPES.md) for paired R and Python declarations.
 
 Default input verification streams pinned files at preflight, after top-level source execution, and after the callback, including callback errors. The snapshot always receives a digest check. `verify_code` additionally checks the current original. R `object_checks` can supply exact input refs and trusted `get_object` functions, with optional assay and layer. Every configured check must pass at each checkpoint.
 

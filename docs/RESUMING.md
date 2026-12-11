@@ -41,8 +41,11 @@ when nobody has recorded its broader purpose.
 A dead chat loses its context and its R or Python console. Record each step as
 it finishes, so a new chat with an empty console can continue in one command.
 
-After each step, pass the step and any expensive objects it produced. This
-replaces separate `register_data` and `save` calls and costs one call per step.
+After each step, pass the step and any expensive objects it created or changed.
+Objects saved at earlier steps and not changed since stay recoverable, so do not
+pass them again. An object changed in place must be passed again, or restore
+brings back its older copy. This replaces
+separate `register_data` and `save` calls and costs one call per step.
 
 ```r
 p$checkpoint("Ran DESeq on the approved cohort", objects = list(dds = dds, res = res),
@@ -59,12 +62,25 @@ In the new chat run:
 bdl-resume --session
 ```
 
-The JSON adds the last five steps, current data, saved objects and a restore
-script for each language. Run the script in the console, or call
+The JSON reports recent steps and their IDs, current data, the selected
+checkpoint, its saved objects and a restore script for each applicable language.
+The checkpoint's task source shows whether the caller supplied the task or
+carried an earlier task forward. The top-level task comes from the current
+project registry. If a concurrent save conflicts, the open handle retains the
+pending checkpoint. Reopen the project separately to see what was saved.
+Reconcile the conflict before saving the original handle or retrying the step.
+
+Run the script in the console, or call
 `ProjectBundle$open(project_dir)$restore()` in R or
-`ProjectBundle.open(project_dir).restore(globals())` in Python. Each object is
-reloaded from its file after its SHA-256 is verified. Objects kept only in
-memory are lost with the console and must be recomputed.
+`ProjectBundle.open(project_dir).restore(globals())` in Python. It loads the
+latest saved object of each name, and `objects` shows the step that saved each
+one. Restore verifies and loads all selected files before replacing any destination
+bindings. Objects kept only in memory are lost with the console and must be
+recomputed.
+
+Use `bdl-resume --session --checkpoint CHECKPOINT_ID` to restore only the
+objects saved together at one step, for example to go back to an earlier step.
+Objects saved before 0.23.0 show a null `saved_at_step`.
 
 ## Retrieve the figure's verified plotting table
 

@@ -4,7 +4,7 @@ Durable project memory for analysis agents: find retained results, inspect their
 
 The native public facade is ProjectBundle: create/open an explicit project root, query compact status, resolve registered inputs, register existing data/analyses/figures and save meaningful changes. Context and selected working ZIPs import without execution. Native RDS/H5AD objects are not loaded or converted by the registry.
 
-## 0.22.0 source build
+## 0.23.0 source build
 
 The optional `python -m biodataledger.pilot --help` command records ticket milestones
 and selected process and disk measurements for local analysis handoffs.
@@ -37,7 +37,7 @@ Use an isolated Python environment as needed. For an immutable installation,
 resolve `main` and replace it with the full commit SHA. For an existing project or live
 session, follow the [safe upgrade guide and agent prompt](https://github.com/nbatada/biodataledger/blob/main/docs/UPDATING.md).
 
-The GitHub commands select `main`, which may differ from this 0.22.0 checkout.
+The GitHub commands select `main`, which may differ from this 0.23.0 checkout.
 Check loaded capabilities before using helper adoption; no installation upgrades an
 already imported Python module. Pin the source commit for reuse.
 
@@ -74,8 +74,6 @@ guides. MIT license; copyright 2026 Nizar Batada.
 File capture and matching hashes do not prove execution, scientific validity or
 reproduction. Ordinary registration does not execute an analysis; optional
 `run_analysis` receipts record invocation while input consumption remains unknown.
-Metadata is not automatically anonymized. Local macOS writes are tested. R registry creation, changed saves and imports
-require macOS, Python rejects Windows saves, and Linux/network-volume writes
-are unqualified. The R
+Metadata is not automatically anonymized. The native clients can write registries on local macOS and Linux filesystems. Some named-output and viewer operations require macOS. The R
 maintainer-contact placeholder remains unresolved; no PyPI or CRAN release has
 been published.

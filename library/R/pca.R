@@ -1,6 +1,7 @@
 PURPOSE <- "Sample PCA scatter fitted from a feature-by-sample matrix"
 INPUTS <- "1: CSV/TSV matrix, first column feature id, one column per sample; optional 2: sample table whose first column is the sample id"
 OUTPUTS <- "1: figure (format from extension); optional 2: plot table CSV of sample coordinates and percent variance"
+PLOT_TABLE_OUTPUT <- 2L
 LIMITATIONS <- "Linear PCA on the top-variance features of the values given; no normalization beyond optional log1p and scaling"
 PARAMS <- list(n_top_var = 500L, log1p = FALSE, scale = FALSE, pcs = list(1L, 2L), color_by = "", label = FALSE,
                exclude = list(), title = "", font_size = 10, point_size = 2, width = 5, height = 4)

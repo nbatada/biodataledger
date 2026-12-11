@@ -11,8 +11,7 @@ library(BioDataLedger)
 packageVersion("BioDataLedger")
 ```
 
-This source build of **0.22.0** includes the normal-save and task-resume methods.
-Local installation assumes the R dependencies are already installed.
-[Source commit 17859a3](https://github.com/nbatada/biodataledger/commit/17859a3cd31742d1c2f6e09bb696e3b227b48934).
+This is version **0.23.0**. It includes checkpoint recovery that shows the step behind each object, current-purpose lookup and rerunnable figures with declared plotting tables.
+Local installation requires the package dependencies. [Source commit f81df97](https://github.com/nbatada/biodataledger/commit/f81df97895a23015ffbffb0c83e8e57cfc284c12).
 
-Archive SHA-256: `721ebc92435bb7fb4a54c2cc542b4204acddd3973f7fbe24c3da60b05b750b50`.
+Archive SHA-256: `a645a2285a53ca8cff7936cf0af24410bc487fee0faf6a8443a7bdbf5af7a0e9`.

@@ -14,6 +14,20 @@ main <- function() {
   stopifnot(bdl_publish_script(file.path(scripts, "volcano.R"), "initial", lib)$version == 1L)
   entry <- bdl_scripts(lib)[[1L]]
   stopifnot(identical(entry$name, "volcano"), identical(entry$language, "R"), identical(entry$params$p_col, "padj"))
+  for (named in c(FALSE, TRUE)) {
+    file <- if (named) "named.tsv" else "default.csv"
+    table <- data.frame(gene = c("1", "001", "002", "003"), log2FoldChange = 2, padj = 0.01)
+    if (named) table <- table[c("log2FoldChange", "gene", "padj")]
+    utils::write.table(table, file.path(root, file), sep = if (named) "\t" else ",", row.names = FALSE)
+    input <- p$register_data(file, "result")
+    params <- list(exclude = list("001"))
+    if (named) params$label_col <- "gene"
+    out <- list(list(path = paste0(file, ".pdf"), kind = "figure", type = "volcano"),
+                list(path = paste0(file, ".csv"), kind = "result"))
+    bdl_run_script(p, "volcano", list(input), params, out, library = lib)
+    kept <- utils::read.csv(file.path(root, paste0(file, ".csv")), colClasses = c(gene = "character"))
+    stopifnot(identical(kept$gene, c("1", "002", "003")))
+  }
   old <- setwd(root); on.exit(setwd(old), add = TRUE)
   receipt <- bdl_run_script(p, "volcano", list("de_table"), list(logfc_cutoff = 2),
                             list(list(path = "v.pdf", kind = "figure", type = "volcano"), list(path = "v.csv", kind = "result")), library = lib)
@@ -31,11 +45,23 @@ main <- function() {
   stopifnot(bdl_publish_script(broken, "label more hits", lib)$version == 2L, identical(bdl_scripts(lib)[[1L]]$last_change, "label more hits"))
   stale <- bdl_outdated_scripts(p, lib)
   stopifnot(length(stale) == 1L, stale[[1L]]$used == 1L, stale[[1L]]$current == 2L,
-            identical(stale[[1L]]$figures[[1L]], paste0(receipt$outputs[[1L]]$record_ref$id, "@1")))
+            paste0(receipt$outputs[[1L]]$record_ref$id, "@1") %in% unlist(stale[[1L]]$figures))
   pinned <- bdl_run_script(p, "volcano@1", list("de_table"), outputs = list(list(path = "v1.pdf", kind = "figure", type = "volcano")), library = lib)
   stopifnot(p$get_analysis(pinned$receipt_ref)$params$top_labels == 10L)
   current <- bdl_run_script(p, "volcano", list("de_table"), outputs = list(list(path = "v2.pdf", kind = "figure", type = "volcano")), library = lib)
   stopifnot(p$get_analysis(current$receipt_ref)$params$top_labels == 20L)
+  original_fig <- receipt$outputs[[1L]]$record_ref
+  original_table <- receipt$outputs[[2L]]$record_ref
+  rerun <- bdl_rerun_figure(p, original_fig, list(exclude = list("C")))
+  rerun_table <- rerun$outputs[[2L]]$record_ref
+  reopened <- ProjectBundle$open(root)
+  stopifnot(identical(reopened$get_figure(original_fig)$rendering_inputs, list(original_table)),
+            identical(reopened$get_figure(rerun$figure_ref)$rendering_inputs, list(rerun_table)),
+            !identical(original_table, rerun_table),
+            identical(utils::read.csv(reopened$resolve_data(ref = original_table, verify = "sha256")$path)$gene,
+                      c("A", "B", "C", "D")),
+            identical(utils::read.csv(reopened$resolve_data(ref = rerun_table, verify = "sha256")$path)$gene,
+                      c("A", "B", "D")))
   cat("script library R tests passed\n")
 }
 
