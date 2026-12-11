@@ -482,7 +482,7 @@ class ProjectBundle:
     def _rebase(self, disk):
         records, history, base = self._base
         stale = "stale state; concurrent edits conflict, reload and reconcile, edits retained"
-        require(disk["project"]["id"] == self.state["project"]["id"] and disk["imported"] == self.state["imported"]
+        require(disk["state_revision"] > self._loaded_revision and disk["project"]["id"] == self.state["project"]["id"] and disk["imported"] == self.state["imported"]
                 and len(disk["records"]) >= records and len(disk["history"]) >= history, stale)
         mine = self.state["records"][records:]
         taken = {ref_key(rec) for rec in disk["records"]}

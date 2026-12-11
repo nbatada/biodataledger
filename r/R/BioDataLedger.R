@@ -685,7 +685,7 @@ ProjectBundle <- local({
     mark_base()
     rebase <- function(disk) {
       stale <- "Stale project state: concurrent edits conflict; reload and reconcile, edits retained"
-      if (!identical(disk$project$id, state$project$id) || !identical(disk$imported, state$imported) || length(disk$records) < base$records || length(disk$history) < base$history) .fail(stale)
+      if (disk$state_revision <= loaded_revision || !identical(disk$project$id, state$project$id) || !identical(disk$imported, state$imported) || length(disk$records) < base$records || length(disk$history) < base$history) .fail(stale)
       mine <- state$records[seq_len(length(state$records) - base$records) + base$records]
       keys <- function(x) vapply(x, function(r) paste0(r$id, "@", r$revision), character(1))
       if (any(keys(mine) %in% keys(disk$records))) .fail(stale)

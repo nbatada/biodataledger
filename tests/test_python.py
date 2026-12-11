@@ -183,9 +183,8 @@ cat(jsonlite::toJSON(list(matches = unname(lapply(p$find_figures(), function(x) 
         disk = json.loads((self.root / STATE_PATH).read_text())
         disk["project"]["name"] = "manual change"
         (self.root / STATE_PATH).write_text(json.dumps(disk))
-        p.save()
-        merged = ProjectBundle.open(self.root).state["project"]
-        self.assertEqual((merged["name"], merged["purpose"]), ("manual change", "third"))
+        with self.assertRaisesRegex(BundleError, "stale"):
+            p.save()
 
     def test_crash_before_replace_and_lock(self):
         old = (self.root / STATE_PATH).read_bytes()
