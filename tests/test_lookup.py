@@ -27,7 +27,7 @@ class LookupTests(unittest.TestCase):
         self.a = p.register_data("cohortA_counts.csv", "counts", hash=True)
         p.set_current(self.b, "pca", "agreed input")
         self.ana = p.register_analysis("PCA", [self.b], code="pca.py", method="prcomp", params={"cohort": "B", "n_pcs": 10})
-        self.receipt = p.run_analysis(self.ana, "pca", [{"path": "pca_B.png", "kind": "figure", "type": "pca"}])
+        self.receipt = p.run_analysis(self.ana, "pca", [{"path": "pca_B.png", "kind": "figure", "type": "pca"}], seeds={"random": 42})
         p.save(next_task="Enlarge the legend")
         self.fig = "%s@%d" % (self.receipt["outputs"][0]["record_ref"]["id"], self.receipt["outputs"][0]["record_ref"]["revision"])
         self.project = ProjectBundle.open(self.root)
@@ -56,8 +56,8 @@ class LookupTests(unittest.TestCase):
         report = self.project.find("PCA for cohort B", limit=1)
         item = report["items"][0]
         self.assertEqual((report["matched"], report["omitted"], report["truncated"]), (4, 3, True))
-        self.assertEqual((item["ref"], item["kind"], item["entry_point"], item["params"], item["hits"]),
-                         (self.fig, "figure", "pca", {"cohort": "B", "n_pcs": 10}, ["b", "cohort", "pca"]))
+        self.assertEqual((item["ref"], item["kind"], item["entry_point"], item["seeds"], item["params"], item["hits"]),
+                         (self.fig, "figure", "pca", {"random": 42}, {"cohort": "B", "n_pcs": 10}, ["b", "cohort", "pca"]))
         self.assertEqual(item["inputs"], [{"ref": "DATA-001@1", "path": str(self.root / "cohortB_counts.csv"), "file": "unchanged"}])
         self.assertEqual((item["code"][0]["path"], item["code"][0]["file"]), (str(self.root / "pca.py"), "match"))
         self.assertTrue(Path(item["code"][0]["snapshot"]).is_file())

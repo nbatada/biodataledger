@@ -45,7 +45,7 @@ newest. Each item is a card with everything needed to run it:
 | `generating_code` | for figures, the declared plotting script (path, snapshot, file state), or null |
 | `code` | script path, retained snapshot path, and `match`, `changed` or `missing` against the recorded SHA-256 |
 | `method`, `params` | as recorded on the analysis |
-| `entry_point` | the function `run_analysis` called, when the record came from a run |
+| `entry_point`, `seeds` | the function `run_analysis` called and the seeds it passed, when the record came from a run |
 | `hits` | which query words matched |
 
 `matched`, `omitted` and `truncated` show when there are more matches than

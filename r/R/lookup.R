@@ -55,7 +55,10 @@
     selector <- if (.sources_known(sources)) sources$generating_code else NULL
     card["generating_code"] <- list(if (is.null(selector)) NULL else .lookup_code(root, state, .record(state, selector$record)$code[[selector$index + 1L]]))
   }
-  if (!is.null(source$details$execution_receipt)) card$entry_point <- source$details$execution_receipt$entry_point
+  if (!is.null(source$details$execution_receipt)) {
+    card$entry_point <- source$details$execution_receipt$entry_point
+    card["seeds"] <- list(source$details$execution_receipt$seeds)
+  }
   card
 }
 .lookup_haystack <- function(state, rec, purposes) {

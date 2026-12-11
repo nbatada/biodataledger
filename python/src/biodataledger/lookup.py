@@ -85,6 +85,7 @@ def _card(project, rec, purposes):
         card["generating_code"] = None if selector is None else _code(project, project._record(selector["record"])["code"][selector["index"]])
     if "execution_receipt" in source["details"]:
         card["entry_point"] = source["details"]["execution_receipt"]["entry_point"]
+        card["seeds"] = copy.deepcopy(source["details"]["execution_receipt"]["seeds"])
     return card
 
 
