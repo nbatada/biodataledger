@@ -33,7 +33,7 @@ bdl_recipe <- function(project, ref) {
   out$code <- list(path = receipt$code$path, snapshot = fig$code_availability[[1L]]$path, sha256 = receipt$code$digest)
   out$inputs <- lapply(inputs, function(x) list(ref = x$ref, name = x$name, path = x$path))
   out$outputs <- lapply(receipt$outputs, function(x) list(kind = x$kind, type = x$type, record_ref = x$record_ref,
-    path = (if (identical(x$kind, "figure")) project$get_figure(x$record_ref) else project$get_data(ref = x$record_ref))$path))
+    path = if (is.null(x$record_ref)) x$path else (if (identical(x$kind, "figure")) project$get_figure(x$record_ref) else project$get_data(ref = x$record_ref))$path))
   out$upstream_not_rerun <- Filter(Negate(is.null), lapply(inputs, function(x) x$scope$transformation_ref))
   out["rerun_of"] <- list(template$details$figure_rerun)
   out

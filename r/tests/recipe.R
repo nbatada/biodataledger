@@ -41,6 +41,10 @@ main <- function() {
   made <- p$run_analysis(two, "run", list(list(path = "two.svg", kind = "figure", type = "x"), list(path = "two-r2.svg", kind = "figure", type = "x")))
   paths <- vapply(bdl_rerun_figure(p, made$outputs[[1]]$record_ref, list(size = 2L))$outputs, function(x) basename(x$path), character(1))
   stopifnot(identical(paths, c("two-r3.svg", "two-r4.svg")))
+  writeLines("run <- function(inputs, params, seeds, outputs) {writeLines('x', outputs[[1]]); stop('halt')}", file.path(root, "half.R"))
+  half <- p$register_analysis("Half", list(), code = "half.R", params = list(size = 1L))
+  failed <- tryCatch(p$run_analysis(half, "run", list(list(path = "half.svg", kind = "figure", type = "x"), list(path = "half.csv", kind = "result"))), BioDataLedgerExecutionError = function(e) e$receipt)
+  stopifnot(identical(bdl_recipe(p, failed$outputs[[1]]$record_ref)$reason, "run status is failed"))
 }
 
 main()

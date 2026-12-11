@@ -89,6 +89,16 @@ class RecipeTests(unittest.TestCase):
         out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"size": 2})
         self.assertEqual([Path(x["path"]).name for x in out["outputs"]], ["two-r3.svg", "two-r4.svg"])
 
+    def test_failed_run_figure_reports_not_rerunnable(self):
+        from biodataledger.execution import ExecutionError
+        (self.root / "half.py").write_text("def run(inputs, params, seeds, outputs):\n    open(outputs[0], 'w').write('x')\n    raise RuntimeError('stop')\n")
+        a = self.p.register_analysis("Half", [], code="half.py", params={"size": 1})
+        with self.assertRaises(ExecutionError) as raised:
+            self.p.run_analysis(a, "run", [{"path": "half.svg", "kind": "figure", "type": "x"},
+                                           {"path": "half.csv", "kind": "result"}])
+        info = recipe(self.p, raised.exception.receipt["outputs"][0]["record_ref"])
+        self.assertEqual((info["rerunnable"], info["reason"]), (False, "run status is failed"))
+
     def test_moved_project_reruns_beside_its_own_figure(self):
         import shutil
         moved = Path(self.tmp.name + "-moved")

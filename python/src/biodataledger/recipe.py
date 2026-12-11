@@ -39,8 +39,9 @@ def recipe(project, ref):
                code={"path": receipt["code"]["path"], "snapshot": str(project.root / receipt["code"]["snapshot"]),
                      "sha256": receipt["code"]["digest"]},
                inputs=[{"ref": data.ref, "name": data.name, "path": str(data.path)} for data in inputs],
-               outputs=[{"kind": item["kind"], "type": item.get("type"), "record_ref": item["record_ref"],
-                        "path": str((project.get_figure if item["kind"] == "figure" else project.get_data)(ref=item["record_ref"]).path)}
+               outputs=[{"kind": item["kind"], "type": item.get("type"), "record_ref": item.get("record_ref"),
+                        "path": str((project.get_figure if item["kind"] == "figure" else project.get_data)(ref=item["record_ref"]).path)
+                        if item.get("record_ref") else item["path"]}
                        for item in receipt["outputs"]],
                upstream_not_rerun=[(data.scope or {}).get("transformation_ref") for data in inputs
                                    if (data.scope or {}).get("transformation_ref")],
