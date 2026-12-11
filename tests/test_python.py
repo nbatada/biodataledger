@@ -183,8 +183,9 @@ cat(jsonlite::toJSON(list(matches = unname(lapply(p$find_figures(), function(x) 
         disk = json.loads((self.root / STATE_PATH).read_text())
         disk["project"]["name"] = "manual change"
         (self.root / STATE_PATH).write_text(json.dumps(disk))
-        with self.assertRaisesRegex(BundleError, "stale"):
-            p.save()
+        p.save()
+        merged = ProjectBundle.open(self.root).state["project"]
+        self.assertEqual((merged["name"], merged["purpose"]), ("manual change", "third"))
 
     def test_crash_before_replace_and_lock(self):
         old = (self.root / STATE_PATH).read_bytes()
@@ -234,7 +235,7 @@ cat(jsonlite::toJSON(list(matches = unname(lapply(p$find_figures(), function(x) 
             stream.truncate(1024**3)
         with patch("biodataledger.core.fingerprint", side_effect=AssertionError("unexpected data read")):
             q = ProjectBundle.open(self.root)
-            ref = q.register_data("large.h5ad", "opaque")
+            ref = q.register_data("large.h5ad", "opaque", hash=False)
             self.assertEqual(q.get_data(ref=ref, check_files=True).path, huge.resolve())
             out = q.get_output_dir("qc")
             self.assertFalse(out.exists())

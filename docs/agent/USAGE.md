@@ -65,7 +65,7 @@ Use the [current BioDataLedger API reference](../API.md) for Python and R signat
 ## Open and choose the input
 
 Use a compatible installed client; bounded figure-search pages require 0.21.2 or
-newer. R writing is supported on macOS only; do not bypass platform guards.
+newer. R and Python writing is supported on macOS and Linux; do not bypass platform guards.
 
 - Open the explicit project root once per process. Read compact status once for the loaded package version, registry revision and unsaved state, then group the lookups the task needs. `print(p)` gives a project overview from loaded metadata. If the registry is absent, obtain authorization before creating it.
 - Use the exact DATA ref or scientist-selected purpose. Discovery results may be partial, and a role may be ambiguous. Keep the chosen exact ref and ask for the missing selection when needed. An unchecked availability field means unknown.

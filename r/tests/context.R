@@ -67,8 +67,8 @@ main <- function() {
   one_ref <- one$save_figure('figure.svg', 'plot', design_ref = NULL)
   two_ref <- two$save_figure('figure.svg', 'plot', design_ref = NULL)
   stopifnot(one$get_figure(one_ref)$path != two$get_figure(two_ref)$path)
-  one$save(); error(two$save(), 'Stale')
-  stopifnot(two$status()$unsaved, file.exists(two$get_figure(two_ref)$path))
+  stopifnot(one_ref$id != two_ref$id); one$save(); two$save()
+  stopifnot(!two$status()$unsaved, file.exists(two$get_figure(two_ref)$path))
   # Simulate a 0.4.0 legacy declaration without rewriting it on open.
   path <- file.path(root, '.nb_project_bundle', 'project.json')
   raw <- jsonlite::fromJSON(path, simplifyVector = FALSE)

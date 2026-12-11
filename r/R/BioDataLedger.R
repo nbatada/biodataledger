@@ -120,6 +120,7 @@
 .locator <- function(root, path) {
   if (is.list(path) && identical(path$kind, "uri")) return(path)
   if (!is.character(path) || length(path) != 1L || !nzchar(path)) .fail("Invalid path")
+  if (!startsWith(path, "/") && file.exists(path) && !identical(normalizePath(path), normalizePath(file.path(root, path), mustWork = FALSE))) .fail("Ambiguous relative path: project-relative, but the working directory has a different file by this name; pass an absolute path")
   candidate <- if (startsWith(path, "/")) path else file.path(root, path)
   if (!file.exists(candidate)) .fail("Registered local path is missing")
   real <- normalizePath(candidate, mustWork = TRUE)
@@ -227,9 +228,20 @@
 .next_id <- function(state, kind) {
   prefix <- switch(kind, data = "DATA", analysis = "ANA", figure = "FIG", decision = "DEC", design = "DES")
   index <- attr(state, "record_index")
-  if (!is.null(index)) return(sprintf("%s-%03d", prefix, if (exists(prefix, index$next_id, inherits = FALSE)) get(prefix, index$next_id) + 1L else 1L))
-  ids <- vapply(state$records, function(r) r$id, character(1)); nums <- as.integer(sub(".*-", "", ids[startsWith(ids, paste0(prefix, "-"))]))
-  sprintf("%s-%03d", prefix, if (length(nums)) max(nums) + 1L else 1L)
+  number <- if (!is.null(index)) {if (exists(prefix, index$next_id, inherits = FALSE)) get(prefix, index$next_id) + 1L else 1L} else {
+    ids <- vapply(state$records, function(r) r$id, character(1)); nums <- as.integer(sub(".*-", "", ids[startsWith(ids, paste0(prefix, "-"))]))
+    if (length(nums)) max(nums) + 1L else 1L
+  }
+  root <- attr(state, "root")
+  if (!is.null(root)) {
+    folder <- file.path(root, ".nb_project_bundle", "ids"); dir.create(folder, showWarnings = FALSE)
+    while (!dir.create(file.path(folder, sprintf("%s-%03d", prefix, number)), showWarnings = FALSE)) {
+      if (!dir.exists(file.path(folder, sprintf("%s-%03d", prefix, number)))) .fail("Cannot reserve record ID")
+      number <- number + 1L
+    }
+    if (!is.null(index)) assign(prefix, number, index$next_id)
+  }
+  sprintf("%s-%03d", prefix, number)
 }
 .make_ref <- function(state, rec) .obj(project_id = state$project$id, id = rec$id, revision = rec$revision)
 .new_record <- function(state, kind, name, locator = NULL, role = NULL, type = NULL, sha256 = NULL, size = NULL, inputs = NULL, analysis = NULL, code = list(), method = NULL, params = NULL, details = .obj(), status = "active", foreign_refs = list(), design = NULL) {
@@ -278,7 +290,7 @@
     if (!length(observed) || !all(observed %in% levels) || !identical(as.character(unlist(report$missing_levels, use.names = FALSE)), levels[!levels %in% observed]) || !identical(as.character(unlist(report$missing_selected_levels, use.names = FALSE)), selected[!selected %in% observed]) || length(report$missing_columns) || length(report$unexpected_levels) || !.is_int(report$missing_condition_values) || !.is_int(report$missing_replicate_values) || report$missing_condition_values != 0L || report$missing_replicate_values != 0L) .fail("Metadata verification is inconsistent")
   }
   if (!.is_arr(x$context)) .fail("Design context must be an array")
-  for (ref in x$context) if (!.record_kind(state, ref) %in% c("data", "analysis")) .fail("Design context must reference data or analysis")
+  for (ref in x$context) if (!.link_kind(state, ref) %in% c("data", "analysis")) .fail("Design context must reference data or analysis")
 }
 .check_design_metadata <- function(metadata, design) {
   if (!is.list(metadata) || is.null(names(metadata)) || anyDuplicated(names(metadata))) .fail("Metadata must be named columns")
@@ -445,7 +457,7 @@
   for (field in c("raw_dir", "metadata")) if (!is.null(state$project[[field]])) .validate_locator(state$project[[field]])
   if (!is.logical(state$imported) || length(state$imported) != 1L || is.na(state$imported)) .fail("Invalid import flag")
   for (value in state$bindings) if (!is.character(value) || length(value) != 1L || (!startsWith(value, "/") && !.safe_rel(value))) .fail("Invalid binding")
-  if (!is.null(state$project$design) && .record_kind(state, state$project$design) != "design") .fail("Project design must reference design")
+  if (!is.null(state$project$design) && .link_kind(state, state$project$design) != "design") .fail("Project design must reference design")
   kinds <- c(DATA = "data", ANA = "analysis", FIG = "figure", DEC = "decision", DES = "design")
   fields <- c("kind","id","revision","name","created_at","locator","role","type","sha256","size","inputs","analysis","code","method","params","details","status","foreign_refs")
   for (r in if (is.null(record_only)) state$records else list(record_only)) {
@@ -470,8 +482,8 @@
       if (!is.null(entry$snapshot) && (is.null(entry$sha256) || !.is_sha(entry$sha256) || !identical(entry$snapshot, paste0(".nb_project_bundle/code/", entry$sha256)))) .fail("Invalid code snapshot")
     }
     if (!is.null(r$locator)) .validate_locator(r$locator)
-    if (!is.null(r$inputs)) for (x in r$inputs) if (.record_kind(state, x) != "data") .fail("Input must reference data")
-    if (!is.null(r$analysis) && .record_kind(state, r$analysis) != "analysis") .fail("Figure analysis must reference analysis")
+    if (!is.null(r$inputs)) for (x in r$inputs) if (.link_kind(state, x) != "data") .fail("Input must reference data")
+    if (!is.null(r$analysis) && .link_kind(state, r$analysis) != "analysis") .fail("Figure analysis must reference analysis")
     if ("input_mode" %in% names(r) && (!is.character(r$input_mode) || length(r$input_mode) != 1L || !r$input_mode %in% c("separate", "combined") || !is.null(r$analysis))) .fail("Invalid input_mode")
     if ("preservation" %in% names(r)) {
       x <- r$preservation
@@ -480,18 +492,18 @@
     }
     if (r$kind == "figure" && !is.null(r$analysis) && !is.null(r$design)) .fail("Linked figure cannot store a design reference")
     if (r$kind == "figure" && !is.null(r$analysis) && "design" %in% names(r)) .fail("Linked figure inherits its analysis design")
-    if (!is.null(r$design) && .record_kind(state, r$design) != "design") .fail("Record design must reference design")
+    if (!is.null(r$design) && .link_kind(state, r$design) != "design") .fail("Record design must reference design")
     if (r$kind == "design") {
       if (!state$schema_version %in% c("0.2.0", "0.3.0", "0.4.0") || r$id != "DES-001") .fail("Invalid design record identity")
       .validate_design_details(state, r$details)
     }
     if ("scope" %in% names(r)) .validate_scope(state, r$scope)
-    for (field in c("parent","membership")) if (!is.null(r$details[[field]]) && .record_kind(state, r$details[[field]]) != "data") .fail("Selection reference must be data")
-    if (!is.null(r$details$clustering_run) && .record_kind(state, r$details$clustering_run) != "analysis") .fail("Clustering run must be analysis")
+    for (field in c("parent","membership")) if (!is.null(r$details[[field]]) && .link_kind(state, r$details[[field]]) != "data") .fail("Selection reference must be data")
+    if (!is.null(r$details$clustering_run) && .link_kind(state, r$details$clustering_run) != "analysis") .fail("Clustering run must be analysis")
     .validate_helper_record(state, r)
     .validate_helper_refs(state, r)
   }
-  if (is.null(record_only)) for (x in state$current) if (.record_kind(state, x) != "data") .fail("Current must reference data")
+  if (is.null(record_only)) for (x in state$current) if (.link_kind(state, x) != "data") .fail("Current must reference data")
   .metadata_validate_state(state, record_only)
   if (is.null(record_only)) for (h in state$history) {
     if (!.is_obj(h) || !setequal(names(h), c("at","action","actor","reason","target","transaction"))) .fail("Invalid history entry")
@@ -501,6 +513,7 @@
   invisible(state)
 }
 .record_kind <- function(state, ref) .record(state, ref)$kind
+.link_kind <- function(state, ref) {.validate_ref_shape(state, ref); .record_kind(state, ref)}
 .scientific_refs <- function(state, values, field) {
   if (!.is_arr(values) || length(values) > 100L) .fail(paste0(field, " must be an array of at most 100 references"))
   .arr(lapply(values, function(value) .make_ref(state, .record(state, value))))
@@ -648,7 +661,7 @@
 ProjectBundle <- local({
   create <- function(name, project_dir, purpose = NULL, raw_dir = NULL, metadata = NULL) {
     if (missing(project_dir) || !dir.exists(project_dir)) .fail("Existing project directory required")
-    if (!identical(Sys.info()[["sysname"]], "Darwin")) .fail("Writes currently require macOS")
+    if (identical(.Platform$OS.type, "windows")) .fail("Windows writes not qualified; use a tested local macOS or Linux runtime")
     root <- normalizePath(project_dir, mustWork = TRUE); folder <- file.path(root, ".nb_project_bundle")
     if (file.exists(folder)) .fail("Registry already exists")
     state <- .obj(schema_version = "0.1.0", project = .obj(id = .uuid(), name = name, purpose = purpose, raw_dir = .context_locator(root, raw_dir), metadata = .context_locator(root, metadata), next_task = NULL, questions = list(), authorities = list()), state_revision = 1L, last_transaction = .uuid(), records = list(), current = .obj(), bindings = .obj(), history = list(), imported = FALSE)
@@ -663,10 +676,33 @@ ProjectBundle <- local({
   open <- function(project_dir) {
     root <- normalizePath(project_dir, mustWork = TRUE); path <- file.path(root, ".nb_project_bundle", "project.json")
     if (!file.exists(path)) .fail("Project registry missing")
-    state <- .validate(.read_json(path))
+    state <- .validate(.read_json(path)); attr(state, "root") <- root
     result_graph <- .result_graph(state)
     loaded_digest <- .hash(path); loaded_revision <- state$state_revision
     pending_code <- list(); dirty <- FALSE
+    base <- NULL
+    mark_base <- function() base <<- list(records = length(state$records), history = length(state$history), fields = list(project = state$project, current = state$current, bindings = state$bindings))
+    mark_base()
+    rebase <- function(disk) {
+      stale <- "Stale project state: concurrent edits conflict; reload and reconcile, edits retained"
+      if (!identical(disk$project$id, state$project$id) || !identical(disk$imported, state$imported) || length(disk$records) < base$records || length(disk$history) < base$history) .fail(stale)
+      mine <- state$records[seq_len(length(state$records) - base$records) + base$records]
+      keys <- function(x) vapply(x, function(r) paste0(r$id, "@", r$revision), character(1))
+      if (any(keys(mine) %in% keys(disk$records))) .fail(stale)
+      for (field in names(base$fields)) {
+        old <- base$fields[[field]]; new <- state[[field]]
+        for (key in union(names(old), names(new))) if (!identical(old[[key]], new[[key]])) {
+          if (!identical(disk[[field]][[key]], old[[key]]) && !identical(disk[[field]][[key]], new[[key]])) .fail(paste(stale, field, key))
+          if (key %in% names(new)) disk[[field]][key] <- list(new[[key]]) else disk[[field]][[key]] <- NULL
+        }
+      }
+      disk$records <- c(disk$records, mine)
+      disk$history <- c(disk$history, state$history[seq_len(length(state$history) - base$history) + base$history])
+      versions <- c("0.1.0", "0.2.0", "0.3.0", "0.4.0")
+      disk$schema_version <- versions[max(match(c(disk$schema_version, state$schema_version), versions))]
+      attr(disk, "root") <- root
+      disk
+    }
     serialization_state <- NULL; serialization_cache <- NULL
     timeline_cache <- NULL
     event <- function(action, reason = NULL, target = NULL) {
@@ -808,7 +844,7 @@ ProjectBundle <- local({
       out <- append_record(rec, "save_figure", capture_code(rec), version = "0.4.0")
       complete <- TRUE; out
     }
-    register_data <- function(path, role, name = NULL, hash = FALSE, ...) {
+    register_data <- function(path, role, name = NULL, hash = NULL, ...) {
       if (identical(role, .metadata_role)) .fail("Use register_metadata for metadata tables")
       if (.result_key %in% names(list(...))) .fail('Use register_result for result declarations')
       if ("execution_receipt" %in% names(list(...))) .fail("Execution receipt is runner-managed")
@@ -819,6 +855,7 @@ ProjectBundle <- local({
       loc <- .locator(root, path); p <- .resolve(root, state, loc)
       if (!is.null(p) && !file.access(p, 4) == 0) .fail("Unreadable file")
       size <- if (!is.null(p) && !dir.exists(p)) file.info(p)$size else NULL
+      if (is.null(hash)) hash <- !is.null(size)
       digest <- if (hash && !is.null(size)) .hash(p) else NULL
       if (hash && is.null(size)) .fail("Cannot hash directory or URI")
       details <- validate_details(.obj(...)); details$provenance$file <- if (!is.null(digest)) "captured" else "unknown"
@@ -1384,14 +1421,16 @@ ProjectBundle <- local({
       if (is.null(next_task) && !is.null(refs)) .fail("refs require next_task")
       if (!is.null(next_task)) set_next_task(next_task, refs)
       if (!dirty) return(.obj(state_revision = state$state_revision, transaction = state$last_transaction))
-      if (!identical(Sys.info()[["sysname"]], "Darwin")) .fail("Writes currently require macOS")
+      if (identical(.Platform$OS.type, "windows")) .fail("Windows writes not qualified; use a tested local macOS or Linux runtime")
       folder <- file.path(root, ".nb_project_bundle"); lock <- file.path(folder, "write.lock")
-      if (!dir.create(lock, showWarnings = FALSE)) .fail("Write lock held")
+      deadline <- Sys.time() + 5
+      while (!dir.create(lock, showWarnings = FALSE)) {if (Sys.time() > deadline) .fail("Write lock held"); Sys.sleep(0.05)}
       on.exit(unlink(lock, recursive = TRUE), add = TRUE)
       path <- file.path(folder, "project.json")
       # Matching bytes retain the revision validated when this object was opened.
-      if (.hash(path) != loaded_digest) .fail("Stale project state")
-      proposed <- state; proposed$state_revision <- state$state_revision + 1L; proposed$last_transaction <- .uuid()
+      rebased <- .hash(path) != loaded_digest
+      proposed <- if (rebased) rebase(.validate(.read_json(path))) else state
+      proposed$state_revision <- proposed$state_revision + 1L; proposed$last_transaction <- .uuid()
       for (i in seq_along(proposed$history)) if (is.null(proposed$history[[i]]$transaction)) proposed$history[[i]]$transaction <- proposed$last_transaction
       proposed <- .validate(proposed)
       encoded <- .json_save(proposed, serialization_state, serialization_cache)
@@ -1408,6 +1447,7 @@ ProjectBundle <- local({
       if (isTRUE(getOption("BioDataLedger.inject_save_before_rename"))) .fail("Injected save failure before publication")
       if (!file.rename(temp, path)) .fail("Atomic replacement failed")
       state <<- proposed; loaded_digest <<- .hash(path); loaded_revision <<- state$state_revision; pending_code <<- list(); dirty <<- FALSE
+      mark_base(); if (rebased) {result_graph <<- .result_graph(state); timeline_cache <<- NULL}
       serialization_state <<- list(records = proposed$records, history = proposed$history); serialization_cache <<- encoded$cache
       .obj(state_revision = state$state_revision, transaction = state$last_transaction)
     }
@@ -1511,6 +1551,7 @@ ProjectBundle <- local({
       if (any(c("design_ref", "input_mode") %in% names(changes)) && !rec$kind %in% c("analysis", "figure")) .fail("Use set_data_scope for DATA design")
       if ("analysis" %in% names(changes) && any(c("inputs", "code", "method", "params", "design_ref", "input_mode") %in% names(changes))) .fail("Do not override inherited analysis context")
       if (rec$kind == "figure" && !is.null(rec$analysis) && any(c("inputs", "code", "method", "params", "design_ref", "input_mode") %in% names(changes))) .fail("Linked figure inherits analysis context")
+      if (!is.null(changes$inputs)) changes$inputs <- .arr(lapply(changes$inputs, function(x) .ref(state, x)))
       if ("design_ref" %in% names(changes)) new["design"] <- list(select_design(changes$design_ref))
       if ("analysis" %in% names(changes)) {
         if (rec$kind != "figure" || is.null(changes$analysis)) .fail("Exact figure analysis required")
@@ -2386,7 +2427,7 @@ print.ProjectBundle <- function(x, ...) {
   invisible(path)
 }
 .import_zip <- function(path, project_dir, open) {
-  if (!identical(Sys.info()[["sysname"]], "Darwin")) .fail("Writes currently require macOS")
+  if (identical(.Platform$OS.type, "windows")) .fail("Windows writes not qualified; use a tested local macOS or Linux runtime")
   if (file.exists(project_dir)) .fail("Import destination exists")
   archive_digest <- .hash(path)
   entries <- .validate_zip(path)

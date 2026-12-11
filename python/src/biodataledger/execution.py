@@ -288,7 +288,8 @@ def _terminal(project, run_ref, receipt, status, error=None):
     run = copy.deepcopy(project._record(run_ref, "analysis"))
     receipt = copy.deepcopy(receipt)
     receipt["status"] = status
-    receipt["ended_at_utc"] = project._new("analysis", "terminal")["created_at"]
+    from .core import now
+    receipt["ended_at_utc"] = now()
     receipt["error"] = (_bounded(error) or type(error).__name__) if error is not None else None
     run["revision"] += 1
     run["created_at"] = receipt["ended_at_utc"]

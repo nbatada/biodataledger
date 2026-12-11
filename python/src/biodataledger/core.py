@@ -10,6 +10,7 @@ import socket
 import shutil
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 import uuid
@@ -435,6 +436,7 @@ class ProjectBundle:
         self._dirty = False
         self._snapshots = {}
         self._reindex()
+        self._mark_base()
 
     @classmethod
     def create(cls, name, project_dir, purpose=None, raw_dir=None, metadata=None):
@@ -457,6 +459,7 @@ class ProjectBundle:
         folder.mkdir()  # Exclusive creation, no overwrite or recursive project migration.
         obj._loaded_digest = atomic_state(root / STATE_PATH, state)
         obj._dirty = False
+        obj._mark_base()
         return obj
 
     @classmethod
@@ -471,6 +474,34 @@ class ProjectBundle:
     @property
     def unsaved(self):
         return self._dirty
+
+    def _mark_base(self):
+        self._base = (len(self.state["records"]), len(self.state["history"]),
+                      copy.deepcopy({field: self.state[field] for field in ("project", "current", "bindings")}))
+
+    def _rebase(self, disk):
+        records, history, base = self._base
+        stale = "stale state; concurrent edits conflict, reload and reconcile, edits retained"
+        require(disk["project"]["id"] == self.state["project"]["id"] and disk["imported"] == self.state["imported"]
+                and len(disk["records"]) >= records and len(disk["history"]) >= history, stale)
+        mine = self.state["records"][records:]
+        taken = {ref_key(rec) for rec in disk["records"]}
+        require(not any(ref_key(rec) in taken for rec in mine), stale)
+        trial = copy.deepcopy(disk)
+        for field in base:
+            for key in set(base[field]) | set(self.state[field]):
+                old, new = base[field].get(key, _DEFAULT), self.state[field].get(key, _DEFAULT)
+                if old != new:
+                    require(trial[field].get(key, _DEFAULT) in (old, new), stale + ": " + field + " " + key)
+                    if new is _DEFAULT:
+                        trial[field].pop(key, None)
+                    else:
+                        trial[field][key] = copy.deepcopy(new)
+        trial["records"] += copy.deepcopy(mine)
+        trial["history"] += copy.deepcopy(self.state["history"][history:])
+        order = (VERSION, DESIGN_VERSION, SCOPE_VERSION, CONTEXT_VERSION)
+        trial["schema_version"] = max(trial["schema_version"], self.state["schema_version"], key=order.index)
+        return trial
 
     def _reindex(self):
         self._timeline_cache = None
@@ -509,6 +540,8 @@ class ProjectBundle:
         file = Path(path).expanduser()
         if not file.is_absolute():
             safe_relative(file.as_posix())
+            require(not file.exists() or file.resolve() == (self.root / file).resolve(),
+                    "ambiguous relative path: project-relative, but the working directory has a different file by this name; pass an absolute path")
             file = self.root / file
         file = file.resolve()
         try:
@@ -660,7 +693,16 @@ class ProjectBundle:
 
     def _new(self, kind, name):
         require(isinstance(name, str) and name.strip(), "record name required")
-        return {"kind": kind, "id": "%s-%03d" % (PREFIXES[kind], self._next_ids[kind] + 1),
+        reserved = self.root / ".nb_project_bundle" / "ids"
+        reserved.mkdir(exist_ok=True)
+        while True:
+            self._next_ids[kind] += 1
+            try:
+                (reserved / ("%s-%03d" % (PREFIXES[kind], self._next_ids[kind]))).mkdir()
+                break
+            except FileExistsError:
+                pass
+        return {"kind": kind, "id": "%s-%03d" % (PREFIXES[kind], self._next_ids[kind]),
                 "revision": 1, "name": name, "created_at": now(), "locator": None, "role": None,
                 "type": None, "sha256": None, "size": None, "inputs": None, "analysis": None,
                 "code": [], "method": None, "params": None, "details": {}, "status": "active", "foreign_refs": []}
@@ -670,7 +712,8 @@ class ProjectBundle:
         validate_record(rec, version)
         require(ref_key(rec) not in self._index, "duplicate record revision")
         def check_ref(ref, kind=None):
-            if isinstance(ref, dict) and ref == self._ref(rec):
+            require(isinstance(ref, dict), "exact reference object required; pass refs through the API")
+            if ref == self._ref(rec):
                 require(kind is None or rec["kind"] == kind, "wrong record kind")
                 return rec
             return self._record(ref, kind)
@@ -725,7 +768,7 @@ class ProjectBundle:
             entries.append({"locator": loc, "sha256": digest, "snapshot": relative})
         return entries
 
-    def register_data(self, path, role, name=None, hash=False, **details):
+    def register_data(self, path, role, name=None, hash=None, **details):
         from .renderer_guard import reserve
         reserve(details)
         from .metadata import reserve as reserve_metadata
@@ -742,6 +785,8 @@ class ProjectBundle:
         require(locator["kind"] == "uri" or file is not None and file.exists(), "data path missing")
         rec = self._new("data", name or Path(str(path)).name)
         rec.update(locator=locator, role=role, details=copy.deepcopy(details))
+        if hash is None:
+            hash = file is not None and file.is_file()
         if file is not None and file.is_file():
             rec["size"] = file.stat().st_size
             rec["sha256"] = fingerprint(file) if hash else None
@@ -1333,6 +1378,9 @@ class ProjectBundle:
             require(not ({"inputs", "code", "method", "params", "design_ref", "input_mode"} & set(changes)), "do not override inherited analysis context")
         if rec["kind"] == "figure" and rec["analysis"] is not None:
             require(not ({"inputs", "code", "method", "params", "design_ref", "input_mode"} & set(changes)), "linked figure inherits analysis context")
+        if changes.get("inputs") is not None:
+            require(isinstance(changes["inputs"], list), "inputs must be list or None")
+            changes = dict(changes, inputs=[self._ref(self._record(x, "data")) for x in changes["inputs"]])
         if "design_ref" in changes:
             rec["design"] = self._select_design(changes["design_ref"])
         if "analysis" in changes:
@@ -1959,20 +2007,26 @@ class ProjectBundle:
         require(sys.platform != "win32", "Windows writes not qualified; use a tested local macOS runtime")
         folder = self.root / ".nb_project_bundle"
         lock = folder / "write.lock"
-        try:
-            lock.mkdir()
-        except FileExistsError as exc:
-            raise BundleError("writer lock held; inspect/recover deliberately") from exc
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                lock.mkdir()
+                break
+            except FileExistsError as exc:
+                if time.monotonic() > deadline:
+                    raise BundleError("writer lock held; inspect/recover deliberately") from exc
+                time.sleep(0.05)
         try:
             (lock / "owner.json").write_bytes(canonical({"pid": os.getpid(), "host": socket.gethostname(), "at": now()}))
             raw = read_bounded(self.root / STATE_PATH, MAX_JSON, "state exceeds 20 MiB or changed while saving")
             # Matching bytes under the lock retain the revision validated on open.
-            require(digest_bytes(raw) == self._loaded_digest,
-                    "stale state; reload and reconcile, edits retained")
             if not self.unsaved:
                 return {"state_revision": self._loaded_revision, "transaction": self.state["last_transaction"]}
-            trial = copy.deepcopy(self.state)
-            trial["state_revision"] = self._loaded_revision + 1
+            if digest_bytes(raw) == self._loaded_digest:
+                trial = copy.deepcopy(self.state)
+            else:
+                trial = self._rebase(validate_state(parse_json(raw)))
+            trial["state_revision"] += 1
             trial["last_transaction"] = str(uuid.uuid4())
             for event in trial["history"]:
                 if event["transaction"] is None:
@@ -1994,6 +2048,7 @@ class ProjectBundle:
             self._loaded_revision = trial["state_revision"]
             self._dirty = False
             self._reindex()
+            self._mark_base()
             self._snapshots.clear()
             return {"state_revision": trial["state_revision"], "transaction": trial["last_transaction"]}
         finally:

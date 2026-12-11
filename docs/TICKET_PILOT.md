@@ -275,7 +275,7 @@ in a fresh R process. Keep live sessions with pending work open during installat
 Ticket files stay on the machine running the pilot until you explicitly transfer them.
 On a headless server, copy the generated HTML to your laptop to open it offline.
 Use server-local storage for ticket writes. Shared network-volume locking and concurrent writes across hosts are unqualified.
-The standalone pilot can surround an Rscript command on Linux. The native R registry still requires macOS for create, changed save and import.
+The standalone pilot can surround an Rscript command on Linux. The native R registry also writes on Linux.
 
 ## If a measurement was interrupted
 

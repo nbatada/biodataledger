@@ -15,7 +15,7 @@ install.packages(file.choose(), repos = NULL, type = "source")
 library(BioDataLedger)
 ```
 
-Select the downloaded file when prompted. This assumes the R dependencies are installed. R registry writes require macOS. [Upgrade an existing project](docs/UPDATING.md).
+Select the downloaded file when prompted. This assumes the R dependencies are installed. R registry writes work on macOS and Linux. [Upgrade an existing project](docs/UPDATING.md).
 
 ## Try it
 

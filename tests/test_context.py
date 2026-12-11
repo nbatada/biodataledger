@@ -174,9 +174,10 @@ class ContextTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as workers:
             first, second = list(workers.map(lambda p: p.save_figure('figure.svg', 'plot', design_ref=None), [one, two]))
         self.assertNotEqual(one.get_figure(first).path, two.get_figure(second).path)
+        self.assertNotEqual(first['id'], second['id'])
         one.save()
-        with self.assertRaises(BundleError): two.save()
-        self.assertTrue(two.unsaved)
+        two.save()
+        self.assertFalse(two.unsaved)
         self.assertEqual(one.resolve_figure(first, verify='sha256').path.read_text(), '<svg>old</svg>')
         self.assertEqual(two.resolve_figure(second, verify='sha256').path.read_text(), '<svg>old</svg>')
 
