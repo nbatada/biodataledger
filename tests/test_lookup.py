@@ -129,6 +129,16 @@ class LookupTests(unittest.TestCase):
         self.assertIn("é", out.getvalue())
         self.assertLessEqual(len(out.getvalue().strip().encode("utf-8")), 2048)
 
+    def test_brief_clips_multibyte_text_by_bytes(self):
+        p = ProjectBundle.open(self.root)
+        p.state["project"].update(name="项" * 80, purpose="目" * 300, next_task="务" * 300)
+        brief = p.find()
+        self.assertEqual((len(brief["project"].encode()), len(brief["purpose"].encode()), len(brief["next_task"].encode()), brief["truncated"]), (78, 300, 300, True))
+        p.save()
+        result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), ""], capture_output=True, text=True, env=self.r_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ProjectBundle.open(self.root).find())
+
     def test_r_parity(self):
         for query in ("", "PCA for cohort B"):
             result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True, env=self.r_env())
