@@ -3,10 +3,19 @@ import json
 import os
 import pickle
 import tempfile
+import types
 
 from .core import fingerprint, require
 
 KEY = "session_object"
+
+
+class _Pickler(pickle.Pickler):
+    def persistent_id(self, value):
+        owner = value if isinstance(value, (type, types.FunctionType)) else type(value)
+        require(getattr(owner, "__module__", None) != "__main__",
+                "SESSION_DEFINITION: %s is defined only in this console; move it to a module before checkpointing" % owner.__qualname__)
+        return None
 LOADERS = {"python": "pickle", "r": "rds"}
 
 
@@ -20,10 +29,14 @@ def checkpoint(project, step, objects=None, next_task=None, refs=None):
     latest, kept = _latest(project), []
     for name, value in objects.items():
         handle, temp = tempfile.mkstemp(dir=folder)
-        with os.fdopen(handle, "wb") as output:
-            pickle.dump(value, output, protocol=pickle.HIGHEST_PROTOCOL)
-            output.flush()
-            os.fsync(output.fileno())
+        try:
+            with os.fdopen(handle, "wb") as output:
+                _Pickler(output, protocol=pickle.HIGHEST_PROTOCOL).dump(value)
+                output.flush()
+                os.fsync(output.fileno())
+        except BaseException:
+            os.unlink(temp)
+            raise
         digest = fingerprint(temp)
         path = folder / ("%s-%s.pkl" % (name, digest[:12]))
         os.replace(temp, path)
@@ -53,7 +66,7 @@ def session_objects(project):
 
 
 def restore_script(project, language):
-    if not any(item["format"] == LOADERS[language] for item in session_objects(project)):
+    if project.state["imported"] or not any(item["format"] == LOADERS[language] for item in session_objects(project)):
         return None
     root = json.dumps(str(project.root))
     if language == "r":
@@ -62,6 +75,7 @@ def restore_script(project, language):
 
 
 def restore(project, namespace):
+    require(not project.state["imported"], "IMPORTED_OBJECTS: restore loads only objects checkpointed in this project, not an imported archive")
     items = [item for item in session_objects(project) if item["format"] == "pickle"]
     for item in items:
         with project.resolve_data(ref=item["ref"], verify="sha256").path.open("rb") as stream:

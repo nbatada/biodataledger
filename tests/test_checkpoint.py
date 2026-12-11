@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from biodataledger import ProjectBundle
+from biodataledger.checkpoint import restore_script
 from biodataledger.handoff import main as resume_main
 
 
@@ -72,6 +73,19 @@ class CheckpointTests(unittest.TestCase):
         namespace = {}
         ProjectBundle.open(self.root).restore(namespace)
         self.assertEqual(namespace["n"], 3)
+
+    def test_rejects_console_only_definitions(self):
+        exec("class Result: pass\nvalue = Result()", vars(__import__("__main__")))
+        with self.assertRaisesRegex(ValueError, "SESSION_DEFINITION"):
+            self.project.checkpoint("fit", {"value": [__import__("__main__").value]})
+        self.assertEqual(list(self.project.get_output_dir("objects").iterdir()), [])
+
+    def test_imported_project_does_not_restore(self):
+        self.project.checkpoint("load", {"n": 3})
+        self.project.state["imported"] = True
+        self.assertIsNone(restore_script(self.project, "python"))
+        with self.assertRaisesRegex(ValueError, "IMPORTED_OBJECTS"):
+            self.project.restore({})
 
     def test_changed_object_bytes_fail_restore(self):
         path = Path(self.project.checkpoint("load", {"n": 3})["objects"][0]["path"])

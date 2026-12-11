@@ -217,7 +217,9 @@ save. Each named object is written to `results/objects/NAME-DIGEST.pkl`
 `session_object`. An object whose bytes match its latest checkpoint reuses that
 record. `next_task` and `refs` behave as in `save`. Returns the step, each
 object's name, ref and path, and the new registry revision. Names must be valid
-identifiers. Pass only objects created or changed in this step.
+identifiers. Pass only objects created or changed in this step. Python refuses
+an object whose class or function is defined only in the console (`__main__`),
+because a new console could not load it.
 
 ### restore
 
@@ -228,7 +230,9 @@ R       p$restore()        # envir = globalenv()
 
 Load the latest checkpointed object of each name for this language into the
 namespace, after verifying its SHA-256. Returns the names loaded. Nothing is
-recomputed. Objects that were never checkpointed are not restored.
+recomputed. Objects that were never checkpointed are not restored. An imported
+project refuses to restore, since loading a pickle from another sender can run
+its code.
 `bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
 `current_data`, `objects` and `restore_scripts` (`python` and `r` code, or null)
 to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
