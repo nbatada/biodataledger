@@ -45,7 +45,7 @@
   }
   card["method"] <- list(source$method)
   card["params"] <- list(source$params)
-  card$inputs <- .arr(lapply(source$inputs, function(x) .lookup_input(root, state, x)))
+  card["inputs"] <- list(if (is.null(source$inputs)) NULL else .arr(lapply(source$inputs, function(x) .lookup_input(root, state, x))))
   card$code <- .arr(lapply(source$code, function(entry) .lookup_code(root, state, entry)))
   if (identical(rec$kind, "figure")) {
     sources <- rec$details[[.figure_sources_key]]

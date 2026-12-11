@@ -73,7 +73,7 @@ def _card(project, rec, purposes):
     if rec["kind"] == "figure":
         card.update(type=rec["type"], analysis=_text(rec["analysis"]) if rec["analysis"] else None)
     card.update(method=source["method"], params=copy.deepcopy(source["params"]),
-                inputs=[_input(project, ref) for ref in source["inputs"] or []],
+                inputs=None if source["inputs"] is None else [_input(project, ref) for ref in source["inputs"]],
                 code=[_code(project, entry) for entry in source["code"]])
     if rec["kind"] == "figure":
         from .figure_sources import KEY, recognized
