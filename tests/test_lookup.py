@@ -80,6 +80,23 @@ class LookupTests(unittest.TestCase):
             find_main(["--project", str(self.root), "cohort", "B", "--limit", "2"])
         self.assertEqual(json.loads(out.getvalue()), self.project.find("cohort B", limit=2))
 
+    def test_bound_uri_and_utf8_cli(self):
+        p = ProjectBundle.open(self.root)
+        uri = p.register_data("https://example.org/counts.csv", "remote")
+        self.assertIn("not_local", [item["file"] for item in p.find("remote")["items"]])
+        local = self.root / "downloaded.csv"
+        local.write_text("a\n")
+        p.rebind_external(uri, local, "downloaded")
+        p.state["project"]["purpose"] = "é" * 300
+        p.save()
+        local.unlink()
+        self.assertIn({"ref": "DATA-003@1", "file": "missing"}, ProjectBundle.open(self.root).find()["changed"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            find_main(["--project", str(self.root)])
+        self.assertIn("é", out.getvalue())
+        self.assertLessEqual(len(out.getvalue().strip().encode("utf-8")), 2048)
+
     def test_r_parity(self):
         env = dict(os.environ); library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
         env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))

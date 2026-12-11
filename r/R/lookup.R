@@ -2,7 +2,7 @@
 .lookup_kinds <- c(figure = 0L, analysis = 1L, data = 2L)
 .lookup_words <- function(x) unique(stringi::stri_extract_all_regex(stringi::stri_trans_casefold(x), "[a-z0-9]+", omit_no_match = TRUE)[[1]])
 .lookup_file <- function(root, state, loc, size, created_at) {
-  if (is.null(loc) || identical(loc$kind, "uri")) return("not_local")
+  if (is.null(loc) || identical(loc$kind, "uri") && is.null(state$bindings[[paste0(loc$kind, ":", loc$value)]])) return("not_local")
   path <- tryCatch(.resolve(root, state, loc), error = function(e) NULL)
   info <- if (is.null(path)) NULL else file.info(path, extra_cols = FALSE)
   if (is.null(info) || is.na(info$size)) return("missing")

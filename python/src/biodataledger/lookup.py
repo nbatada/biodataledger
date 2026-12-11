@@ -7,7 +7,7 @@ import re
 import sys
 import time
 
-from .core import HELPER_KEY, BundleError, ProjectBundle, canonical, fingerprint, require
+from .core import HELPER_KEY, BundleError, ProjectBundle, canonical, fingerprint, locator_key, require
 
 BRIEF_BYTES = 2048
 FIND_BYTES = 4096
@@ -23,7 +23,7 @@ def _words(value):
 
 
 def _file(project, locator, size, created_at):
-    if locator is None or locator["kind"] == "uri":
+    if locator is None or locator["kind"] == "uri" and locator_key(locator) not in project.state["bindings"]:
         return "not_local"
     try:
         path = project._resolve(locator)
@@ -161,7 +161,7 @@ def main(argv=None):
         report = find(ProjectBundle.open(args.project), " ".join(args.query) or None, args.limit)
     except (ValueError, OSError, RuntimeError) as error:
         parser.exit(1, "%s: %s\n" % (parser.prog, error))
-    print(json.dumps(report, separators=(",", ":"), allow_nan=False))
+    print(json.dumps(report, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     return 0
 
 
