@@ -15,7 +15,8 @@ def run(inputs, params, seeds, outputs):
     from scipy.cluster.hierarchy import leaves_list, linkage
     from biodataledger import pl
     p = params
-    matrix = pd.read_csv(inputs[0], sep="\t" if inputs[0].endswith((".tsv", ".txt")) else ",", index_col=0)
+    matrix = pd.read_csv(inputs[0], sep="\t" if inputs[0].endswith((".tsv", ".txt")) else ",", index_col=0,
+                         converters={0: str})
     matrix = matrix.drop(columns=[s for s in p["exclude"] if s in matrix.columns]).astype(float)
     if p["log1p"]:
         matrix = np.log1p(matrix)
@@ -47,9 +48,9 @@ def test(directory):
     import pandas as pd
     from pathlib import Path
     d = Path(directory)
-    pd.DataFrame({"gene": ["g1", "g2", "g3", "g4"], "S1": [1, 9, 1, 5], "S2": [9, 1, 9, 5], "S3": [1, 9, 2, 5],
+    pd.DataFrame({"gene": ["001", "002", "003", "004"], "S1": [1, 9, 1, 5], "S2": [9, 1, 9, 5], "S3": [1, 9, 2, 5],
                   "S4": [9, 1, 8, 5]}).to_csv(d / "m.csv", index=False)
-    run([str(d / "m.csv")], dict(PARAMS, features=["g1", "g2", "g3", "missing"]), None, [str(d / "h.pdf"), str(d / "h.csv")])
-    out = pd.read_csv(d / "h.csv", index_col=0)
-    assert sorted(out.index) == ["g1", "g2", "g3"] and abs(out.loc["g1"].mean()) < 1e-9
+    run([str(d / "m.csv")], dict(PARAMS, features=["001", "002", "003", "missing"]), None, [str(d / "h.pdf"), str(d / "h.csv")])
+    out = pd.read_csv(d / "h.csv", index_col=0, dtype={0: str})
+    assert sorted(out.index) == ["001", "002", "003"] and abs(out.loc["001"].mean()) < 1e-9
     assert abs(list(out.columns).index("S1") - list(out.columns).index("S3")) == 1, out
