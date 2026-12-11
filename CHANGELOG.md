@@ -3,7 +3,7 @@
 ## 0.23.0
 
 - Preserve numeric-looking feature IDs in Python volcano plots and sample IDs in PCA metadata. For a library already in use, publish the updated script to create a new version.
-- Restore the objects saved together at a selected checkpoint. Explicit cumulative recovery remains available for older projects. A failed object load leaves the destination intact.
+- Restore still loads the latest saved object of each name by default, and `bdl-resume --session` now shows the step that saved each object. `--checkpoint ID` (`checkpoint_id`) restores only the objects saved together at one step. A failed object load leaves the destination intact.
 - Include exact current-purpose DATA revisions in lookup and changed-file counts, including when newer revisions exist.
 - Record declared plotting tables for runner-produced figures and retain the parent figure when rerunning a metadata-bound analysis.
 

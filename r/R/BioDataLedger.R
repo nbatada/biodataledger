@@ -2463,8 +2463,8 @@ ProjectBundle <- local({
     self$export_zip <- function(plan, path) .export_zip(root, state, dirty, plan, path)
     self$checkpoint <- function(step, objects = list(), next_task = NULL, refs = NULL)
       .checkpoint(state, self, event, task_text, step, objects, next_task, refs)
-    self$restore <- function(envir = globalenv(), checkpoint_id = NULL, cumulative = FALSE)
-      .checkpoint_restore(state, resolve_data, envir, checkpoint_id, cumulative)
+    self$restore <- function(envir = globalenv(), checkpoint_id = NULL)
+      .checkpoint_restore(state, resolve_data, envir, checkpoint_id)
     structure(self, class = "ProjectBundle",
               overview = function() .project_overview(root, state, self$timeline))
   }

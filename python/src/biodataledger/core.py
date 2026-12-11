@@ -2203,10 +2203,10 @@ class ProjectBundle:
         from .checkpoint import checkpoint
         return checkpoint(self, step, objects, next_task, refs)
 
-    def restore(self, namespace, *, checkpoint_id=None, cumulative=False):
-        """Restore the objects saved together at one checkpoint."""
+    def restore(self, namespace, *, checkpoint_id=None):
+        """Restore the latest saved object of each name, or the objects saved together at one checkpoint."""
         from .checkpoint import restore
-        return restore(self, namespace, checkpoint_id, cumulative)
+        return restore(self, namespace, checkpoint_id)
 
     def get_execution(self, ref):
         from .execution import get_execution

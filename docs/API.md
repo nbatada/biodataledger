@@ -225,21 +225,24 @@ because a new console could not load it.
 ### restore
 
 ```text
-Python  p.restore(globals(), checkpoint_id=None, cumulative=False)
-R       p$restore(envir = globalenv(), checkpoint_id = NULL, cumulative = FALSE)
+Python  p.restore(globals(), checkpoint_id=None)
+R       p$restore(envir = globalenv(), checkpoint_id = NULL)
 ```
 
-Load the exact objects for this language saved together at one checkpoint. The
-default uses the latest checkpoint, and `checkpoint_id` selects an earlier one.
+Load the latest checkpointed object of each name for this language, so objects
+saved at earlier steps come back after a crash. `checkpoint_id` instead loads
+only the objects saved together at that one checkpoint.
 The Python destination is a dict and the R destination is an environment.
 Restore verifies and loads all selected files before replacing any destination
-bindings. It returns the names loaded. Enable `cumulative` to recover the latest
-object of each name, including from older projects whose checkpoint membership
-is unknown. An imported project refuses to restore, since loading a pickle from
-another sender can run its code.
+bindings. It returns the names loaded. An imported project refuses to restore,
+since loading a pickle from another sender can run its code.
 `bdl-resume --session` adds `last_steps` (the last five checkpoint steps),
-`current_data`, the selected `checkpoint` and its task source, `objects` and
-`restore_scripts` (`python` and `r` code, or null)
+`current_data`, the latest (or `--checkpoint` selected) `checkpoint` and its task
+source, `checkpoint_status` (`cumulative` or `exact`), `objects` and
+`restore_scripts` (`python` and `r` code, or null). Each object lists
+`saved_at_step`, `saved_at_checkpoint` and `saved_at`: the step that first saved
+those bytes, or null for objects saved before 0.23.0. Check these before using
+objects from different steps together
 to the resume report. [Resume after a crashed chat](RESUMING.md#resume-after-a-crashed-chat).
 
 ### set_next_task

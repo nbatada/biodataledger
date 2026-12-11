@@ -41,9 +41,9 @@ when nobody has recorded its broader purpose.
 A dead chat loses its context and its R or Python console. Record each step as
 it finishes, so a new chat with an empty console can continue in one command.
 
-After each step, pass the objects you want to recover together. Include any
-object from an earlier step that the next task still needs. This replaces
-separate `register_data` and `save` calls.
+After each step, pass the step and any expensive objects it produced. Objects
+saved at earlier steps stay recoverable, so do not pass them again. This replaces
+separate `register_data` and `save` calls and costs one call per step.
 
 ```r
 p$checkpoint("Ran DESeq on the approved cohort", objects = list(dds = dds, res = res),
@@ -70,18 +70,15 @@ Reconcile the conflict before saving the original handle or retrying the step.
 
 Run the script in the console, or call
 `ProjectBundle$open(project_dir)$restore()` in R or
-`ProjectBundle.open(project_dir).restore(globals())` in Python for the latest
-checkpoint. Use an empty console to recover that set of objects on its own.
-Restore verifies and loads all selected files before replacing any destination
+`ProjectBundle.open(project_dir).restore(globals())` in Python. It loads the
+latest saved object of each name, and `objects` shows the step that saved each
+one. Restore verifies and loads all selected files before replacing any destination
 bindings. Objects kept only in memory are lost with the console and must be
 recomputed.
 
-Use `bdl-resume --session --checkpoint CHECKPOINT_ID` to select an earlier step.
-Use `bdl-resume --session --cumulative` to deliberately recover the latest
-object of each name across steps. Older projects may report
-`legacy_membership_unknown` when their history lacks exact checkpoint
-membership. Cumulative recovery is available for these projects. Use the
-reported revisions to check whether cumulative objects belong together.
+Use `bdl-resume --session --checkpoint CHECKPOINT_ID` to restore only the
+objects saved together at one step, for example to go back to an earlier step.
+Objects saved before 0.23.0 show a null `saved_at_step`.
 
 ## Retrieve the figure's verified plotting table
 

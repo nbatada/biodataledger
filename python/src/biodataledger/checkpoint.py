@@ -96,25 +96,29 @@ def _steps(project):
     return steps
 
 
-def _select(steps, checkpoint_id, cumulative):
-    require(type(cumulative) is bool, "cumulative must be boolean")
-    if cumulative:
-        require(checkpoint_id is None, "checkpoint_id and cumulative are mutually exclusive")
-        return None, "cumulative"
-    if checkpoint_id is not None:
-        require(valid_uuid(checkpoint_id), "checkpoint_id must be a UUID")
-        selected = next((step for step in steps if step["checkpoint_id"] == checkpoint_id), None)
-        require(selected is not None, "unknown checkpoint_id")
-        return selected, "exact"
-    if not steps:
-        return None, "no_checkpoint"
-    return (steps[-1], "exact") if steps[-1]["checkpoint_id"] else (None, "legacy_membership_unknown")
+def _select(steps, checkpoint_id):
+    if checkpoint_id is None:
+        return (steps[-1] if steps else None), "cumulative"
+    require(valid_uuid(checkpoint_id), "checkpoint_id must be a UUID")
+    selected = next((step for step in steps if step["checkpoint_id"] == checkpoint_id), None)
+    require(selected is not None, "unknown checkpoint_id")
+    return selected, "exact"
 
 
-def _objects(project, selected, status):
+def _saved_at(steps):
+    origin = {}
+    for step in steps:
+        for item in step.get("objects", []):
+            ref = item.get("ref") if isinstance(item, dict) else None
+            if isinstance(ref, dict) and isinstance(ref.get("id"), str):
+                origin.setdefault(ref["id"], {"step": step["step"], "checkpoint_id": step["checkpoint_id"], "at": step["at"]})
+    return origin
+
+
+def _objects(project, selected, status, steps):
     if status == "cumulative":
         entries = _latest(project).items()
-    elif status == "exact":
+    else:
         entries = []
         names = set()
         for item in selected["objects"]:
@@ -126,36 +130,38 @@ def _objects(project, selected, status):
             require(isinstance(info, dict) and info.get("name") == item["name"] and info.get("format") in LOADERS.values(),
                     "invalid checkpoint object reference")
             entries.append(((info["format"], info["name"]), record))
-    else:
-        return []
-    return [{"name": name, "format": fmt, "ref": "%s@%d" % (rec["id"], rec["revision"]),
-             "path": str(project._resolve(rec["locator"]))} for (fmt, name), rec in entries]
+    origin = _saved_at(steps)
+    unknown = {"step": None, "checkpoint_id": None, "at": None}
+    items = []
+    for (fmt, name), rec in entries:
+        ref = "%s@%d" % (rec["id"], rec["revision"])
+        saved = origin.get(rec["id"], unknown)
+        items.append({"name": name, "format": fmt, "ref": ref, "path": str(project._resolve(rec["locator"])),
+                      "saved_at_step": saved["step"], "saved_at_checkpoint": saved["checkpoint_id"], "saved_at": saved["at"]})
+    return items
 
 
-def restore_script(project, language, objects=None, checkpoint_id=None, cumulative=False):
+def restore_script(project, language, objects=None, checkpoint_id=None):
     if project.state["imported"]:
         return None
     if objects is None:
-        selected, status = _select(_steps(project), checkpoint_id, cumulative)
-        objects = _objects(project, selected, status)
-        checkpoint_id = selected["checkpoint_id"] if selected else None
+        steps = _steps(project)
+        objects = _objects(project, *_select(steps, checkpoint_id), steps)
     if not any(item["format"] == LOADERS[language] for item in objects):
         return None
     if language == "r":
         root = json.dumps(str(project.root), ensure_ascii=False)
-        argument = "cumulative = TRUE" if cumulative else "checkpoint_id = " + json.dumps(checkpoint_id)
+        argument = "" if checkpoint_id is None else "checkpoint_id = " + json.dumps(checkpoint_id)
         return f"BioDataLedger::ProjectBundle$open({root})$restore({argument})\n"
-    argument = "cumulative=True" if cumulative else f"checkpoint_id={checkpoint_id!r}"
-    return f'__import__("biodataledger").ProjectBundle.open({str(project.root)!r}).restore(globals(), {argument})\n'
+    argument = "" if checkpoint_id is None else f", checkpoint_id={checkpoint_id!r}"
+    return f'__import__("biodataledger").ProjectBundle.open({str(project.root)!r}).restore(globals(){argument})\n'
 
 
-def restore(project, namespace, checkpoint_id=None, cumulative=False):
+def restore(project, namespace, checkpoint_id=None):
     require(not project.state["imported"], "IMPORTED_OBJECTS: restore loads only objects checkpointed in this project, not an imported archive")
     require(isinstance(namespace, dict), "restore requires a dict destination")
-    selected, status = _select(_steps(project), checkpoint_id, cumulative)
-    require(status != "legacy_membership_unknown",
-            "CHECKPOINT_MEMBERSHIP_UNKNOWN: use cumulative=True to recover legacy objects")
-    items = [item for item in _objects(project, selected, status) if item["format"] == "pickle"]
+    steps = _steps(project)
+    items = [item for item in _objects(project, *_select(steps, checkpoint_id), steps) if item["format"] == "pickle"]
     loaded = {}
     for item in items:
         with project.resolve_data(ref=item["ref"], verify="sha256").path.open("rb") as stream:
@@ -164,18 +170,17 @@ def restore(project, namespace, checkpoint_id=None, cumulative=False):
     return list(loaded)
 
 
-def brief(project, steps=5, checkpoint_id=None, cumulative=False):
+def brief(project, steps=5, checkpoint_id=None):
     report = project.resume()
     done = _steps(project)
-    selected, status = _select(done, checkpoint_id, cumulative)
-    objects = _objects(project, selected, status)
+    selected, status = _select(done, checkpoint_id)
+    objects = _objects(project, selected, status, done)
     summary = {k: v for k, v in selected.items() if k != "objects"} if selected else None
-    selection = selected["checkpoint_id"] if selected else None
     report.update(
         last_steps=[{k: step[k] for k in ("at", "step", "checkpoint_id")} for step in done[-steps:]],
         current_data={purpose: "%s@%d" % (ref["id"], ref["revision"])
                       for purpose, ref in project.state["current"].items()},
         checkpoint=summary, checkpoint_status=status, objects=objects,
-        restore_scripts={language: restore_script(project, language, objects, selection, cumulative)
+        restore_scripts={language: restore_script(project, language, objects, checkpoint_id)
                          for language in LOADERS})
     return report

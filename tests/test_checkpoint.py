@@ -35,8 +35,8 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(second["objects"][0]["ref"], first["objects"][0]["ref"])
         self.assertFalse(self.project.unsaved)
         namespace = {}
-        self.assertEqual(ProjectBundle.open(self.root).restore(namespace), ["table", "scaled"])
-        self.assertEqual(namespace, {"table": {"S1": 1}, "scaled": [0.5]})
+        self.assertEqual(ProjectBundle.open(self.root).restore(namespace), ["table", "n", "scaled"])
+        self.assertEqual(namespace, {"table": {"S1": 1}, "n": 3, "scaled": [0.5]})
         report = self.session()
         self.assertEqual([item["step"] for item in report["last_steps"]], ["load counts", "normalize"])
         self.assertEqual(report["current_data"], {"counts": "DATA-001@1"})
@@ -53,10 +53,20 @@ class CheckpointTests(unittest.TestCase):
         self.project.update_record(first, {"name": "renamed"}, "metadata correction")
         self.project.save()
         script = {}
-        ProjectBundle.open(self.root).restore(script, cumulative=True)
+        ProjectBundle.open(self.root).restore(script)
         self.assertEqual((script["p"], script["pickle"]), ([2], 2))
 
-    def test_moved_project_restores_one_step_and_can_select_an_older_step(self):
+    def test_crash_after_step_restores_earlier_unchanged_objects(self):
+        self.project.checkpoint("Filtered counts", {"counts": [1, 2]}, next_task="Run DESeq")
+        self.project.checkpoint("Ran DESeq", {"dds": {"fit": 1}}, next_task="Plot")
+        report = self.session()
+        self.assertEqual({item["name"]: item["saved_at_step"] for item in report["objects"]},
+                         {"counts": "Filtered counts", "dds": "Ran DESeq"})
+        restored = {}
+        exec(report["restore_scripts"]["python"], restored)
+        self.assertEqual((restored["counts"], restored["dds"]), ([1, 2], {"fit": 1}))
+
+    def test_moved_project_restores_latest_objects_and_can_select_an_older_step(self):
         older = self.project.checkpoint("fit A", {"counts": ["A"], "fit": {"cohort": "A"}},
                                         next_task="Review fit A")
         latest = self.project.checkpoint("load B", {"counts": ["B"]})
@@ -70,14 +80,16 @@ class CheckpointTests(unittest.TestCase):
         report = json.loads(output.getvalue())
         self.assertEqual(report["checkpoint"]["checkpoint_id"], latest["checkpoint_id"])
         self.assertEqual(report["checkpoint"]["task_source"], "carried_forward")
-        self.assertEqual([item["name"] for item in report["objects"]], ["counts"])
+        self.assertEqual(report["checkpoint_status"], "cumulative")
+        self.assertEqual({item["name"]: item["saved_at_step"] for item in report["objects"]},
+                         {"counts": "load B", "fit": "fit A"})
         restored = {}
         exec(report["restore_scripts"]["python"], restored)
-        self.assertEqual(restored["counts"], ["B"])
-        self.assertNotIn("fit", restored)
+        self.assertEqual((restored["counts"], restored["fit"]), (["B"], {"cohort": "A"}))
         with redirect_stdout(io.StringIO()) as output:
             resume_main(["--session", "--checkpoint", older["checkpoint_id"], str(moved)])
         earlier = json.loads(output.getvalue())
+        self.assertEqual(earlier["checkpoint_status"], "exact")
         self.assertEqual(earlier["checkpoint"]["next_task"], "Review fit A")
         self.assertEqual(earlier["checkpoint"]["task_source"], "supplied")
         exp = {}
@@ -99,19 +111,17 @@ class CheckpointTests(unittest.TestCase):
                     ProjectBundle.open(self.root).restore(namespace)
                 self.assertEqual(namespace, {"counts": ["old"], "unrelated": 3})
 
-    def test_legacy_checkpoint_requires_explicit_cumulative_restore(self):
+    def test_legacy_checkpoint_restores_by_default(self):
         self.project.checkpoint("old step", {"counts": [1]})
         self.project.state["history"][-1].update(action="checkpoint", reason="old step")
         self.project._event("fixture")
         self.project.save()
         report = self.session()
-        self.assertEqual(report["checkpoint_status"], "legacy_membership_unknown")
-        self.assertIsNone(report["restore_scripts"]["python"])
+        self.assertEqual(report["checkpoint_status"], "cumulative")
+        self.assertIsNone(report["objects"][0]["saved_at_step"])
         namespace = {}
-        with self.assertRaisesRegex(ValueError, "CHECKPOINT_MEMBERSHIP_UNKNOWN"):
-            ProjectBundle.open(self.root).restore(namespace)
-        ProjectBundle.open(self.root).restore(namespace, cumulative=True)
-        self.assertEqual(namespace, {"counts": [1]})
+        exec(report["restore_scripts"]["python"], namespace)
+        self.assertEqual(namespace["counts"], [1])
 
     def test_incomplete_manifest_rejects_exact_restore_before_writing_bindings(self):
         checkpoint = self.project.checkpoint("fit", {"counts": [1], "fit": {"ready": True}})
@@ -126,7 +136,7 @@ class CheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid checkpoint object"):
             reopened.restore(namespace, checkpoint_id=checkpoint["checkpoint_id"])
         self.assertEqual(namespace, {"counts": ["existing"]})
-        reopened.restore(namespace, cumulative=True)
+        reopened.restore(namespace)
         self.assertEqual(namespace, {"counts": [1], "fit": {"ready": True}})
 
     def test_concurrent_checkpoints_keep_separate_manifests(self):
@@ -188,7 +198,7 @@ class CheckpointTests(unittest.TestCase):
                 self.assertEqual(self.project.resume()["next_task"], "Preserve this task")
         self.project.checkpoint("finished", {"complete": 7})
         namespace = {}
-        ProjectBundle.open(self.root).restore(namespace, cumulative=True)
+        ProjectBundle.open(self.root).restore(namespace)
         self.assertEqual(namespace, {"complete": 7})
 
     def test_imported_project_does_not_restore(self):
@@ -222,8 +232,8 @@ class CheckpointTests(unittest.TestCase):
         report = self.session()
         self.assertEqual(report["last_steps"][-1]["step"], "fit")
         self.assertEqual(report["last_steps"][-2]["checkpoint_id"], first["checkpoint_id"])
-        self.assertIsNone(report["restore_scripts"]["python"])
-        self.assertEqual(ProjectBundle.open(self.root).restore({}), [])
+        self.assertEqual(ProjectBundle.open(self.root).restore({}), ["n"])
+        self.assertEqual({item["name"]: item["saved_at_step"] for item in report["objects"]}, {"n": "Python fit", "fit": "fit"})
         done = subprocess.run(["Rscript", "--vanilla", "-e", report["restore_scripts"]["r"] + "cat(sum(fit$a))"],
                               capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

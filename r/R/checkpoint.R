@@ -56,22 +56,15 @@
   list(checkpoint_id = manifest$checkpoint_id, step = step, objects = kept, state_revision = saved$state_revision)
 }
 
-.checkpoint_records <- function(state, checkpoint_id, cumulative) {
-  if (!is.logical(cumulative) || length(cumulative) != 1L || is.na(cumulative))
-    .fail("cumulative must be boolean")
-  if (cumulative) {
-    if (!is.null(checkpoint_id)) .fail("checkpoint_id and cumulative are mutually exclusive")
-    return(.checkpoint_latest(state, "rds"))
-  }
-  if (!is.null(checkpoint_id) && !.is_uuid(checkpoint_id)) .fail("checkpoint_id must be a UUID")
+.checkpoint_records <- function(state, checkpoint_id) {
+  if (is.null(checkpoint_id)) return(.checkpoint_latest(state, "rds"))
+  if (!.is_uuid(checkpoint_id)) .fail("checkpoint_id must be a UUID")
   for (entry in rev(state$history)) {
-    if (identical(entry$action, "checkpoint") && is.null(checkpoint_id))
-      .fail("CHECKPOINT_MEMBERSHIP_UNKNOWN: use cumulative = TRUE to recover legacy objects")
     if (!identical(entry$action, .checkpoint_manifest)) next
     manifest <- jsonlite::fromJSON(entry$reason, simplifyVector = FALSE)
     if (!.is_uuid(manifest$checkpoint_id) || !is.list(manifest$objects) ||
         !is.null(names(manifest$objects))) .fail("Invalid checkpoint manifest")
-    if (!is.null(checkpoint_id) && !identical(manifest$checkpoint_id, checkpoint_id)) next
+    if (!identical(manifest$checkpoint_id, checkpoint_id)) next
     records <- list()
     object_names <- character()
     for (item in manifest$objects) {
@@ -87,14 +80,13 @@
     }
     return(records)
   }
-  if (!is.null(checkpoint_id)) .fail("Unknown checkpoint_id")
-  list()
+  .fail("Unknown checkpoint_id")
 }
 
-.checkpoint_restore <- function(state, resolve_data, envir, checkpoint_id, cumulative) {
+.checkpoint_restore <- function(state, resolve_data, envir, checkpoint_id) {
   if (isTRUE(state$imported)) .fail("IMPORTED_OBJECTS: restore loads only objects checkpointed in this project, not an imported archive")
   if (!is.environment(envir)) .fail("Restore requires an environment destination")
-  records <- .checkpoint_records(state, checkpoint_id, cumulative)
+  records <- .checkpoint_records(state, checkpoint_id)
   for (name in names(records)) {
     present <- exists(name, envir = envir, inherits = FALSE)
     if ((present && (bindingIsActive(name, envir) || bindingIsLocked(name, envir))) ||

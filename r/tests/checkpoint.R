@@ -10,9 +10,9 @@ local({
   stopifnot(identical(first$objects[[1L]]$ref, second$objects[[1L]]$ref), !project$status()$unsaved,
             identical(ProjectBundle$open(root)$resume()$next_task, 'Normalize\nRefs: DATA-001@1'))
   restored <- new.env()
-  stopifnot(identical(ProjectBundle$open(root)$restore(restored), c('table', 'scaled')),
+  stopifnot(identical(ProjectBundle$open(root)$restore(restored), c('table', 'n', 'scaled')),
             identical(restored$table, data.frame(a = 1:3)), identical(restored$scaled, 0.5),
-            !exists('n', envir = restored, inherits = FALSE))
+            identical(restored$n, 3L))
   project$checkpoint('recount', list(n = 4L))
   project$update_record(first$objects[[2L]]$ref, list(name = 'renamed'), 'metadata correction'); project$save()
   ProjectBundle$open(root)$restore(restored)
@@ -23,7 +23,7 @@ local({
   ProjectBundle$open(root)$restore(restored)
   stopifnot(identical(restored$m, 1L))
   cat('x', file = second$objects[[2L]]$path, append = TRUE)
-  stopifnot(inherits(tryCatch(ProjectBundle$open(root)$restore(new.env(), cumulative = TRUE), error = identity), 'error'),
+  stopifnot(inherits(tryCatch(ProjectBundle$open(root)$restore(new.env()), error = identity), 'error'),
             inherits(tryCatch(project$checkpoint('bad', list(1)), error = identity), 'error'))
 })
 
@@ -40,7 +40,7 @@ local({
               identical(project$resume()$next_task, 'Preserve this task'))
   }
   unused <- new.env(parent = emptyenv())
-  project$restore(unused, cumulative = TRUE)
+  project$restore(unused)
   stopifnot(!exists('unwanted', unused, inherits = FALSE))
   saved <- project$checkpoint('fit', list(counts = 'new', fit = 4))
   dest <- new.env(parent = emptyenv())
@@ -54,8 +54,9 @@ local({
   on.exit(unlink(moved, recursive = TRUE), add = TRUE)
   stopifnot(file.rename(root, moved))
   reopened <- ProjectBundle$open(moved)
-  stopifnot(identical(reopened$restore(dest), 'counts'), identical(dest$counts, 'replacement'),
-            !exists('fit', dest, inherits = FALSE))
+  stopifnot(identical(reopened$restore(dest), c('counts', 'fit')), identical(dest$counts, 'replacement'),
+            identical(dest$fit, 4))
+  rm('fit', envir = dest)
   original <- new.env(parent = emptyenv())
   stopifnot(identical(reopened$restore(original, checkpoint_id = saved$checkpoint_id), c('counts', 'fit')),
             identical(original$counts, 'new'), identical(original$fit, 4))
