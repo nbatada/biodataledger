@@ -37,6 +37,11 @@ def _file(project, locator, size, created_at):
     return "modified_after_record" if int(stat.st_mtime) > calendar.timegm(time.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ")) else "unchanged"
 
 
+def _input(project, ref):
+    item = project._record(ref, "data")
+    return {"ref": _text(item), "path": _path(project, item), "file": _file(project, item["locator"], item["size"], item["created_at"])}
+
+
 def _code(project, entry):
     try:
         path = project._resolve(entry["locator"])
@@ -67,11 +72,14 @@ def _card(project, rec, purposes):
     source = project._record(rec["analysis"], "analysis") if rec["kind"] == "figure" and rec["analysis"] else rec
     if rec["kind"] == "figure":
         card.update(type=rec["type"], analysis=_text(rec["analysis"]) if rec["analysis"] else None)
-    inputs = [project._record(item, "data") for item in source["inputs"] or []]
     card.update(method=source["method"], params=copy.deepcopy(source["params"]),
-                inputs=[{"ref": _text(item), "path": _path(project, item),
-                         "file": _file(project, item["locator"], item["size"], item["created_at"])} for item in inputs],
+                inputs=[_input(project, ref) for ref in source["inputs"] or []],
                 code=[_code(project, entry) for entry in source["code"]])
+    if rec["kind"] == "figure":
+        from .figure_sources import KEY, recognized
+        sources = rec["details"].get(KEY)
+        declared = sources.get("rendering_inputs") if recognized(sources) else None
+        card["rendering_inputs"] = None if declared is None else [_input(project, ref) for ref in declared]
     if "execution_receipt" in source["details"]:
         card["entry_point"] = source["details"]["execution_receipt"]["entry_point"]
     return card

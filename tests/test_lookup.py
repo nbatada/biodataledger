@@ -32,6 +32,11 @@ class LookupTests(unittest.TestCase):
         self.fig = "%s@%d" % (self.receipt["outputs"][0]["record_ref"]["id"], self.receipt["outputs"][0]["record_ref"]["revision"])
         self.project = ProjectBundle.open(self.root)
 
+    def r_env(self):
+        env = dict(os.environ); library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
+        env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))
+        return env
+
     def test_brief_lists_current_data_and_flags_changed_files(self):
         brief = self.project.find()
         self.assertEqual((brief["project"], brief["next_task"], brief["changed"], brief["omitted"]), ("Lookup", "Enlarge the legend", [], 0))
@@ -80,6 +85,21 @@ class LookupTests(unittest.TestCase):
             find_main(["--project", str(self.root), "cohort", "B", "--limit", "2"])
         self.assertEqual(json.loads(out.getvalue()), self.project.find("cohort B", limit=2))
 
+    def test_figure_card_lists_declared_plotting_table(self):
+        p = ProjectBundle.open(self.root)
+        (self.root / "table.csv").write_text("PC1,PC2\n1,2\n")
+        (self.root / "plot.png").write_text("x")
+        table = p.register_data("table.csv", "plot_table", hash=True)
+        p.register_figure("plot.png", "scatter", self.ana, figure_sources={"rendering_inputs": [table], "relationship": "declared"})
+        (self.root / "table.csv").unlink()
+        card = p.find("scatter", limit=1)["items"][0]
+        self.assertEqual(card["rendering_inputs"], [{"ref": "DATA-003@1", "path": str(self.root / "table.csv"), "file": "missing"}])
+        self.assertIsNone(next(item for item in p.find("pca")["items"] if item["ref"] == self.fig)["rendering_inputs"])
+        p.save()
+        result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), "scatter"], capture_output=True, text=True, env=self.r_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ProjectBundle.open(self.root).find("scatter"))
+
     def test_bound_uri_and_utf8_cli(self):
         p = ProjectBundle.open(self.root)
         uri = p.register_data("https://example.org/counts.csv", "remote")
@@ -98,10 +118,8 @@ class LookupTests(unittest.TestCase):
         self.assertLessEqual(len(out.getvalue().strip().encode("utf-8")), 2048)
 
     def test_r_parity(self):
-        env = dict(os.environ); library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
-        env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))
         for query in ("", "PCA for cohort B"):
-            result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True, env=env)
+            result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True, env=self.r_env())
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), self.project.find(query or None))
 

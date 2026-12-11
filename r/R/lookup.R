@@ -13,6 +13,11 @@
   path <- tryCatch(.resolve(root, state, rec$locator), error = function(e) NULL)
   if (is.null(path)) rec$locator$value else path
 }
+.lookup_input <- function(root, state, ref) {
+  item <- .record(state, ref)
+  .obj(ref = .ref_text(item), path = .lookup_path(root, state, item),
+       file = .lookup_file(root, state, item$locator, item$size, item$created_at))
+}
 .lookup_code <- function(root, state, entry) {
   path <- tryCatch(.resolve(root, state, entry$locator), error = function(e) NULL)
   status <- if (is.null(path) || !file.exists(path) || dir.exists(path)) "missing" else if (identical(.hash(path), entry$sha256)) "match" else "changed"
@@ -40,12 +45,13 @@
   }
   card["method"] <- list(source$method)
   card["params"] <- list(source$params)
-  card$inputs <- .arr(lapply(source$inputs, function(x) {
-    item <- .record(state, x)
-    .obj(ref = .ref_text(item), path = .lookup_path(root, state, item),
-         file = .lookup_file(root, state, item$locator, item$size, item$created_at))
-  }))
+  card$inputs <- .arr(lapply(source$inputs, function(x) .lookup_input(root, state, x)))
   card$code <- .arr(lapply(source$code, function(entry) .lookup_code(root, state, entry)))
+  if (identical(rec$kind, "figure")) {
+    sources <- rec$details[[.figure_sources_key]]
+    declared <- if (.sources_known(sources)) sources$rendering_inputs else NULL
+    card["rendering_inputs"] <- list(if (is.null(declared)) NULL else .arr(lapply(declared, function(x) .lookup_input(root, state, x))))
+  }
   if (!is.null(source$details$execution_receipt)) card$entry_point <- source$details$execution_receipt$entry_point
   card
 }
