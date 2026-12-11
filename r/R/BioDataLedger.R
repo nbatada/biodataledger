@@ -689,6 +689,7 @@ ProjectBundle <- local({
       mine <- state$records[seq_len(length(state$records) - base$records) + base$records]
       keys <- function(x) vapply(x, function(r) paste0(r$id, "@", r$revision), character(1))
       if (any(keys(mine) %in% keys(disk$records))) .fail(stale)
+      if (length(mine) && !identical(disk$project$figure_policy, base$fields$project$figure_policy)) .fail(paste(stale, "figure policy changed"))
       for (field in names(base$fields)) {
         old <- base$fields[[field]]; new <- state[[field]]
         for (key in union(names(old), names(new))) if (!identical(old[[key]], new[[key]])) {
@@ -1365,7 +1366,7 @@ ProjectBundle <- local({
       }
       existing <- Filter(function(r) identical(r$kind, "design"), state$records)
       rec <- .new_record(state, "design", "Experimental design", details = details)
-      if (length(existing)) {rec$id <- "DES-001"; rec$revision <- max(vapply(existing, function(r) r$revision, numeric(1))) + 1L}
+      rec$id <- "DES-001"; rec$revision <- if (length(existing)) max(vapply(existing, function(r) r$revision, numeric(1))) + 1L else 1L
       proposed <- .copy(state); if (identical(proposed$schema_version, "0.1.0")) proposed$schema_version <- "0.2.0"
       proposed$records[[length(proposed$records) + 1L]] <- rec
       proposed$project$design <- .make_ref(proposed, rec)

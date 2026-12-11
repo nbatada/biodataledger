@@ -487,6 +487,7 @@ class ProjectBundle:
         mine = self.state["records"][records:]
         taken = {ref_key(rec) for rec in disk["records"]}
         require(not any(ref_key(rec) in taken for rec in mine), stale)
+        require(not mine or disk["project"].get("figure_policy") == base["project"].get("figure_policy"), stale + ": figure policy changed")
         trial = copy.deepcopy(disk)
         for field in base:
             for key in set(base[field]) | set(self.state[field]):

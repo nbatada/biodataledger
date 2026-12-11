@@ -64,6 +64,16 @@ class PurposeAuditFixTests(unittest.TestCase):
             four.save()
         self.assertTrue(four.unsaved)
 
+    def test_rebase_refuses_records_staged_under_an_older_figure_policy(self):
+        (self.root / "figure.svg").write_text("<svg/>\n")
+        guarded, stale = ProjectBundle.open(self.root), ProjectBundle.open(self.root)
+        guarded.require_approved_figures("renderers only")
+        guarded.save()
+        stale.register_figure("figure.svg", "plot", inputs=[self.d])
+        with self.assertRaisesRegex(BundleError, "figure policy changed"):
+            stale.save()
+        self.assertTrue(stale.unsaved)
+
 
 if __name__ == "__main__":
     unittest.main()
