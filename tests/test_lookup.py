@@ -68,14 +68,23 @@ class LookupTests(unittest.TestCase):
         p.update_record(self.ana, {"params": {"cohort": "B", "notes": "x" * 5000}}, "long params")
         item = p.find("notes", limit=1)["items"][0]
         self.assertEqual((item["ref"], item["params"], item["params_omitted"]), ("ANA-001@2", None, True))
+        p.find("pca", limit=1)["items"][0]["params"]["cohort"] = "A"
+        self.assertEqual(p.get_analysis("ANA-002@1").params["cohort"], "B")
+        with self.assertRaises(BundleError):
+            p.find("x" * 201)
+        p.state["project"]["purpose"] = "y" * 3000
+        brief = p.find()
+        self.assertEqual((len(brief["purpose"]), brief["truncated"]), (300, True))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             find_main(["--project", str(self.root), "cohort", "B", "--limit", "2"])
         self.assertEqual(json.loads(out.getvalue()), self.project.find("cohort B", limit=2))
 
     def test_r_parity(self):
+        env = dict(os.environ); library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
+        env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))
         for query in ("", "PCA for cohort B"):
-            result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True)
+            result = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), self.project.find(query or None))
 

@@ -1,6 +1,7 @@
 """One-call lookup: the startup brief and a ranked search returning data, script and params together."""
 import argparse
 import calendar
+import copy
 import json
 import re
 import sys
@@ -67,7 +68,7 @@ def _card(project, rec, purposes):
     if rec["kind"] == "figure":
         card.update(type=rec["type"], analysis=_text(rec["analysis"]) if rec["analysis"] else None)
     inputs = [project._record(item, "data") for item in source["inputs"] or []]
-    card.update(method=source["method"], params=source["params"],
+    card.update(method=source["method"], params=copy.deepcopy(source["params"]),
                 inputs=[{"ref": _text(item), "path": _path(project, item),
                          "file": _file(project, item["locator"], item["size"], item["created_at"])} for item in inputs],
                 code=[_code(project, entry) for entry in source["code"]])
@@ -90,6 +91,7 @@ def _haystack(project, rec, purposes):
 
 
 def _fit(report, key, cards, budget):
+    report["omitted"] = 999999
     for card in cards:
         report[key].append(card)
         if len(canonical(report)) <= budget:
@@ -102,11 +104,12 @@ def _fit(report, key, cards, budget):
             report[key].pop()
         report["truncated"] = True
     report["omitted"] = len(cards) - len(report[key])
+    require(len(canonical(report)) <= budget, "lookup report exceeds its byte budget")
     return report
 
 
 def find(project, query=None, limit=5):
-    require(query is None or isinstance(query, str), "query must be text")
+    require(query is None or isinstance(query, str) and len(query) <= 200, "query must be text of at most 200 characters")
     require(type(limit) is int and 1 <= limit <= 20, "limit must be an integer from 1 to 20")
     purposes = {}
     for purpose, ref in sorted(project.state["current"].items()):
@@ -121,11 +124,11 @@ def find(project, query=None, limit=5):
                 state = _file(project, rec["locator"], rec["size"], rec["created_at"])
                 if state in ("missing", "changed", "modified_after_record"):
                     changed.append({"ref": _text(rec), "file": state})
-        task = project.state["project"]["next_task"]
-        report = {"project": project.state["project"]["name"], "purpose": project.state["project"]["purpose"],
-                  "next_task": task[:300] if task else None, "registry_revision": project.state["state_revision"],
+        task, name, purpose = (project.state["project"][key] or "" for key in ("next_task", "name", "purpose"))
+        report = {"project": name[:80], "purpose": purpose[:300] or None,
+                  "next_task": task[:300] or None, "registry_revision": project.state["state_revision"],
                   "unsaved": project.unsaved, "file_check": "size_mtime", "checked": checked,
-                  "changed_total": len(changed), "changed": changed[:10], "current": [], "truncated": len(task or "") > 300}
+                  "changed_total": len(changed), "changed": changed[:10], "current": [], "truncated": len(task) > 300 or len(purpose) > 300 or len(name) > 80}
         cards = [dict(_card(project, project._record(ref, "data"), purposes), purpose=purpose)
                  for purpose, ref in sorted(project.state["current"].items())]
         return _fit(report, "current", cards, BRIEF_BYTES)
@@ -144,6 +147,7 @@ def find(project, query=None, limit=5):
     report = _fit(report, "items", cards, FIND_BYTES)
     report["omitted"] = len(scored) - len(report["items"])
     report["truncated"] = report["truncated"] or report["omitted"] > 0
+    require(len(canonical(report)) <= FIND_BYTES, "lookup report exceeds its byte budget")
     return report
 
 

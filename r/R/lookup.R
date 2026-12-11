@@ -67,6 +67,7 @@
 }
 .lookup_fit <- function(report, key, cards, budget) {
   fits <- function(r) nchar(.json(r), type = "bytes") <= budget
+  report$omitted <- 999999L
   for (card in cards) {
     trial <- report; trial[[key]] <- .arr(c(report[[key]], list(card)))
     if (fits(trial)) { report <- trial; next }
@@ -78,10 +79,11 @@
     report$truncated <- TRUE
   }
   report$omitted <- length(cards) - length(report[[key]])
+  if (!fits(report)) .fail("lookup report exceeds its byte budget")
   report
 }
 .lookup_find <- function(root, state, dirty, query = NULL, limit = 5L) {
-  if (!is.null(query) && !(is.character(query) && length(query) == 1L && !is.na(query))) .fail("query must be text")
+  if (!is.null(query) && !(is.character(query) && length(query) == 1L && !is.na(query) && nchar(query) <= 200L)) .fail("query must be text of at most 200 characters")
   if (!.is_int(limit, TRUE) || limit > 20L) .fail("limit must be an integer from 1 to 20")
   current <- state$current[sort(names(state$current), method = "radix")]
   purposes <- list()
@@ -99,12 +101,13 @@
       status <- .lookup_file(root, state, r$locator, r$size, r$created_at)
       if (status %in% c("missing", "changed", "modified_after_record")) changed[[length(changed) + 1L]] <- .obj(ref = .ref_text(r), file = status)
     }
-    task <- state$project$next_task
-    report <- .obj(project = state$project$name, purpose = state$project$purpose,
-                   next_task = if (is.null(task)) NULL else substr(task, 1L, 300L), registry_revision = state$state_revision,
+    text <- function(x) if (is.null(x)) "" else x
+    task <- text(state$project$next_task); name <- text(state$project$name); purpose <- text(state$project$purpose)
+    report <- .obj(project = substr(name, 1L, 80L), purpose = if (nzchar(purpose)) substr(purpose, 1L, 300L) else NULL,
+                   next_task = if (nzchar(task)) substr(task, 1L, 300L) else NULL, registry_revision = state$state_revision,
                    unsaved = dirty, file_check = "size_mtime", checked = length(located), changed_total = length(changed),
                    changed = .arr(utils::head(changed, 10L)), current = .arr(),
-                   truncated = !is.null(task) && nchar(task, type = "chars") > 300L)
+                   truncated = nchar(task) > 300L || nchar(purpose) > 300L || nchar(name) > 80L)
     cards <- lapply(names(current), function(purpose) {
       card <- .lookup_card(root, state, .record(state, current[[purpose]]), purposes); card$purpose <- purpose; card
     })
@@ -130,5 +133,6 @@
   report <- .lookup_fit(report, "items", cards, 4096L)
   report$omitted <- length(scored) - length(report$items)
   report$truncated <- report$truncated || report$omitted > 0L
+  if (nchar(.json(report), type = "bytes") > 4096L) .fail("lookup report exceeds its byte budget")
   report
 }
