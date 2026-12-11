@@ -224,7 +224,7 @@ stopifnot(counts$data == 1L,counts$analysis == 0L,counts$figure == 0L)
         conflict = self.p.set_data_scope(d, dict(self.scope, condition_values=["Vehicle"]), "record incomplete cohort", self.design)
         with self.assertRaisesRegex(BundleError, "SCOPE_CONFLICT"):
             self.p.resolve_data(ref=conflict, verify="sha256")
-        missing = self.p.register_data("input.csv", "unhashed")
+        missing = self.p.register_data("input.csv", "unhashed", hash=False)
         with self.assertRaisesRegex(BundleError, "MISSING_DIGEST"):
             self.p.resolve_data(ref=missing, verify="sha256")
 

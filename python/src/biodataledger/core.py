@@ -7,9 +7,11 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import socket
+import stat
 import shutil
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 import uuid
@@ -74,8 +76,23 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
+def _file_stat_key(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _data_declaration(value):
+    # R uses one JSON number representation for integers and integral doubles.
+    if type(value) is float and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {key: _data_declaration(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [_data_declaration(child) for child in value]
+    return value
 
 
 def digest_bytes(value):
@@ -435,6 +452,7 @@ class ProjectBundle:
         self._dirty = False
         self._snapshots = {}
         self._reindex()
+        self._mark_base()
 
     @classmethod
     def create(cls, name, project_dir, purpose=None, raw_dir=None, metadata=None):
@@ -457,6 +475,7 @@ class ProjectBundle:
         folder.mkdir()  # Exclusive creation, no overwrite or recursive project migration.
         obj._loaded_digest = atomic_state(root / STATE_PATH, state)
         obj._dirty = False
+        obj._mark_base()
         return obj
 
     @classmethod
@@ -471,6 +490,38 @@ class ProjectBundle:
     @property
     def unsaved(self):
         return self._dirty
+
+    def _mark_base(self):
+        self._base = (len(self.state["records"]), len(self.state["history"]),
+                      copy.deepcopy({field: self.state[field] for field in ("project", "current", "bindings")}))
+
+    def _rebase(self, disk):
+        records, history, base = self._base
+        stale = "stale state; concurrent edits conflict, reload and reconcile, edits retained"
+        require(disk["state_revision"] > self._loaded_revision and disk["project"]["id"] == self.state["project"]["id"] and disk["imported"] == self.state["imported"]
+                and len(disk["records"]) >= records and len(disk["history"]) >= history, stale)
+        mine = self.state["records"][records:]
+        taken = {ref_key(rec) for rec in disk["records"]}
+        require(not any(ref_key(rec) in taken for rec in mine), stale)
+        require(not mine or disk["project"].get("figure_policy") == base["project"].get("figure_policy"), stale + ": figure policy changed")
+        same = lambda rec: (rec["role"], locator_key(rec["locator"]), rec["sha256"])
+        fresh = {same(rec) for rec in disk["records"][records:] if rec["kind"] == "data" and rec["sha256"]}
+        require(not any(rec["kind"] == "data" and rec["revision"] == 1 and same(rec) in fresh for rec in mine), stale + ": same file registered concurrently")
+        trial = copy.deepcopy(disk)
+        for field in base:
+            for key in set(base[field]) | set(self.state[field]):
+                old, new = base[field].get(key, _DEFAULT), self.state[field].get(key, _DEFAULT)
+                if old != new:
+                    require(trial[field].get(key, _DEFAULT) in (old, new), stale + ": " + field + " " + key)
+                    if new is _DEFAULT:
+                        trial[field].pop(key, None)
+                    else:
+                        trial[field][key] = copy.deepcopy(new)
+        trial["records"] += copy.deepcopy(mine)
+        trial["history"] += copy.deepcopy(self.state["history"][history:])
+        order = (VERSION, DESIGN_VERSION, SCOPE_VERSION, CONTEXT_VERSION)
+        trial["schema_version"] = max(trial["schema_version"], self.state["schema_version"], key=order.index)
+        return trial
 
     def _reindex(self):
         self._timeline_cache = None
@@ -509,6 +560,8 @@ class ProjectBundle:
         file = Path(path).expanduser()
         if not file.is_absolute():
             safe_relative(file.as_posix())
+            require(not file.exists() or file.resolve() == (self.root / file).resolve(),
+                    "ambiguous relative path: project-relative, but the working directory has a different file by this name; pass an absolute path")
             file = self.root / file
         file = file.resolve()
         try:
@@ -660,7 +713,16 @@ class ProjectBundle:
 
     def _new(self, kind, name):
         require(isinstance(name, str) and name.strip(), "record name required")
-        return {"kind": kind, "id": "%s-%03d" % (PREFIXES[kind], self._next_ids[kind] + 1),
+        reserved = self.root / ".nb_project_bundle" / "ids"
+        reserved.mkdir(exist_ok=True)
+        while True:
+            self._next_ids[kind] += 1
+            try:
+                (reserved / ("%s-%03d" % (PREFIXES[kind], self._next_ids[kind]))).mkdir()
+                break
+            except FileExistsError:
+                pass
+        return {"kind": kind, "id": "%s-%03d" % (PREFIXES[kind], self._next_ids[kind]),
                 "revision": 1, "name": name, "created_at": now(), "locator": None, "role": None,
                 "type": None, "sha256": None, "size": None, "inputs": None, "analysis": None,
                 "code": [], "method": None, "params": None, "details": {}, "status": "active", "foreign_refs": []}
@@ -670,7 +732,8 @@ class ProjectBundle:
         validate_record(rec, version)
         require(ref_key(rec) not in self._index, "duplicate record revision")
         def check_ref(ref, kind=None):
-            if isinstance(ref, dict) and ref == self._ref(rec):
+            require(isinstance(ref, dict), "exact reference object required; pass refs through the API")
+            if ref == self._ref(rec):
                 require(kind is None or rec["kind"] == kind, "wrong record kind")
                 return rec
             return self._record(ref, kind)
@@ -725,7 +788,10 @@ class ProjectBundle:
             entries.append({"locator": loc, "sha256": digest, "snapshot": relative})
         return entries
 
-    def register_data(self, path, role, name=None, hash=False, **details):
+    def register_data(self, path, role, name=None, hash=None, **details):
+        return self._register_data(path, role, name, hash, details)
+
+    def _register_data(self, path, role, name, hash, details, ensure_file=None):
         from .renderer_guard import reserve
         reserve(details)
         from .metadata import reserve as reserve_metadata
@@ -742,12 +808,106 @@ class ProjectBundle:
         require(locator["kind"] == "uri" or file is not None and file.exists(), "data path missing")
         rec = self._new("data", name or Path(str(path)).name)
         rec.update(locator=locator, role=role, details=copy.deepcopy(details))
-        if file is not None and file.is_file():
+        if hash is None:
+            hash = file is not None and file.is_file()
+        if ensure_file is not None:
+            require(file is not None and file.resolve() == ensure_file, "ensure_data file path changed during capture")
+            before = ensure_file.lstat()
+            require(stat.S_ISREG(before.st_mode), "ensure_data requires an existing local regular file")
+            rec["size"] = before.st_size
+            rec["sha256"] = fingerprint(ensure_file)
+            require(_file_stat_key(before) == _file_stat_key(ensure_file.lstat()), "FILE_CHANGED: ensure_data capture")
+        elif file is not None and file.is_file():
             rec["size"] = file.stat().st_size
             rec["sha256"] = fingerprint(file) if hash else None
         require(not hash or rec["sha256"] is not None, "hashing requires a local regular file")
         rec["details"]["provenance"] = {"file": "captured" if hash else "unknown", "analytical": "declared"}
         return self._stage(rec)
+
+    def find_data(self, path=None, filename=None, historical=False, limit=20, offset=0):
+        """Page exact DATA locator matches from loaded metadata."""
+        from .presentation import _limits, _page
+        _limits(limit, offset)
+        require(type(historical) is bool, "historical must be boolean")
+        require((path is None) != (filename is None), "choose exactly one path or filename")
+        if path is not None:
+            require(isinstance(path, (str, Path)) and bool(str(path).strip()), "invalid data path")
+            path = str(path)
+        else:
+            require(isinstance(filename, str) and filename.strip() and "/" not in filename
+                    and filename not in (".", ".."), "filename must be a basename")
+
+        def matches(locator):
+            kind, value = locator["kind"], locator["value"]
+            if path is not None:
+                return path == value or kind == "project" and path == str(self.root / value)
+            file_path = value
+            if kind == "uri":
+                file_path = re.sub(r"^[^:]+:(//[^/?#]*)?", "", file_path)
+                file_path = re.split(r"[?#]", file_path, maxsplit=1)[0]
+            return file_path.rstrip("/").rsplit("/", 1)[-1] == filename
+
+        if historical:
+            records = sorted((rec for rec in self.state["records"] if rec["kind"] == "data"), key=ref_key)
+        else:
+            records = (rec for rec in self._latest("data") if rec["status"] == "active")
+        report = _page([rec for rec in records if matches(rec["locator"])], limit, offset)
+        report["items"] = [{"ref": self._ref(rec), "locator": copy.deepcopy(rec["locator"]),
+                            "role": rec["role"], "name": rec["name"], "status": rec["status"]}
+                           for rec in report["items"]]
+        return report
+
+    def ensure_data(self, path, role, name=None, **details):
+        """Register a plain local file with a digest, or strictly verify an exact retry."""
+        from .metadata import BINDINGS_KEY, KEY as METADATA_KEY
+        from .results import KEY as RESULT_KEY
+        from .renderer_guard import KEY as RENDERER_KEY
+        typed_details = {METADATA_KEY, BINDINGS_KEY, RESULT_KEY, RENDERER_KEY}
+        flags = {"hash", "provenance", "scope", "design", "design_ref", "input_mode", "preservation", "artifact_role"}
+        require(isinstance(path, (str, Path)) and bool(str(path).strip()), "ensure_data requires a local file path")
+        require(isinstance(role, str) and role and role != METADATA_KEY, "ensure_data requires an ordinary DATA role")
+        require(not (typed_details | flags) & details.keys(), "ensure_data does not accept typed declarations or hashing/provenance flags")
+        validate_values(details)
+
+        locator = self._locator(path)
+        require(locator["kind"] != "uri", "ensure_data requires a local regular file")
+        file = self.root / locator["value"]
+        supplied = Path(os.path.abspath(self.root / Path(path).expanduser()))
+        require(supplied == file, "ensure_data requires the real file path; symbolic-link aliases are unsupported")
+        require(file.is_file(), "ensure_data requires an existing local regular file")
+        resolved = self._resolve(locator)
+        require(resolved is not None, "ensure_data cannot resolve the local file in this imported project")
+        require(resolved.resolve() == file, "ensure_data cannot use a binding that points to a different path")
+        name = file.name if name is None else name
+        require(isinstance(name, str) and name.strip(), "record name required")
+
+        candidates = []
+        for record_id in self._roles.get(role, ()):
+            rec = self._latest_index[record_id]
+            if rec["locator"] == locator:
+                candidates.append(rec)
+            elif locator_key(rec["locator"]) in self.state["bindings"]:
+                if self._resolve(rec["locator"], lexical=True).resolve() == file:
+                    raise BundleError("ensure_data cannot use the destination of a different DATA binding")
+        require(len(candidates) <= 1, "ensure_data has ambiguous active DATA matches for this file and role")
+        if not candidates:
+            require(not any(rec["kind"] == "data" and rec["role"] == role and rec["locator"] == locator
+                            for rec in self.state["records"]),
+                    "ensure_data found only historical or inactive DATA matches for this file and role")
+            return self._register_data(file, role, name, True, details, ensure_file=file)
+
+        rec = candidates[0]
+        require(not typed_details & rec["details"].keys() and not {"scope", "design", "input_mode", "preservation"} & rec.keys()
+                and not rec["code"] and not rec["foreign_refs"]
+                and all(rec[field] is None for field in ("type", "inputs", "analysis", "method", "params")),
+                "ensure_data can only retry plain DATA declarations")
+        require(rec["sha256"] is not None, "MISSING_DIGEST: ensure_data requires a captured baseline")
+        require(rec["size"] is not None, "MISSING_SIZE: ensure_data requires a captured baseline")
+        declaration = {**details, "provenance": {"file": "captured", "analytical": "declared"}}
+        require(rec["name"] == name and canonical(_data_declaration(rec["details"])) == canonical(_data_declaration(declaration)),
+                "ensure_data declaration conflict: name, details or provenance differ")
+        self._verify_file(rec, ensure_file=file)
+        return self._ref(rec)
 
     def register_metadata(self, path, category, key_columns, *, authority, reason, ref=None,
                           links=None, required_columns=None, units=None, name=None, delimiter=","):
@@ -961,7 +1121,7 @@ class ProjectBundle:
             shutil.rmtree(folder)
             raise
 
-    def _verify_file(self, rec, max_bytes=None):
+    def _verify_file(self, rec, max_bytes=None, ensure_file=None):
         label = rec["id"] + "@" + str(rec["revision"])
         def fail(code):
             raise BundleError(code + ": " + label)
@@ -969,12 +1129,17 @@ class ProjectBundle:
         if path is None:
             fail("UNRESOLVED")
         try:
-            before = path.stat()
+            if ensure_file is not None:
+                if path.resolve() != ensure_file:
+                    fail("FILE_CHANGED")
+                path = ensure_file
+            stat_file = path.stat if ensure_file is None else path.lstat
+            before = stat_file()
         except FileNotFoundError:
             fail("MISSING_FILE")
         except OSError:
             fail("UNUSABLE_FILE")
-        if not path.is_file():
+        if not stat.S_ISREG(before.st_mode):
             fail("UNUSABLE_FILE")
         if rec["size"] is not None and before.st_size != rec["size"]:
             fail("SIZE_MISMATCH")
@@ -984,11 +1149,10 @@ class ProjectBundle:
             fail("MISSING_DIGEST")
         try:
             actual = fingerprint(path)
-            after = path.stat()
+            after = stat_file()
         except OSError:
             fail("UNUSABLE_FILE")
-        stat_key = lambda st: (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-        if stat_key(before) != stat_key(after):
+        if _file_stat_key(before) != _file_stat_key(after):
             fail("FILE_CHANGED")
         if actual != rec["sha256"]:
             fail("DIGEST_MISMATCH")
@@ -1338,6 +1502,9 @@ class ProjectBundle:
             require(not ({"inputs", "code", "method", "params", "design_ref", "input_mode"} & set(changes)), "do not override inherited analysis context")
         if rec["kind"] == "figure" and rec["analysis"] is not None:
             require(not ({"inputs", "code", "method", "params", "design_ref", "input_mode"} & set(changes)), "linked figure inherits analysis context")
+        if changes.get("inputs") is not None:
+            require(isinstance(changes["inputs"], list), "inputs must be list or None")
+            changes = dict(changes, inputs=[self._ref(self._record(x, "data")) for x in changes["inputs"]])
         if "design_ref" in changes:
             rec["design"] = self._select_design(changes["design_ref"])
         if "analysis" in changes:
@@ -1964,20 +2131,26 @@ class ProjectBundle:
         require(sys.platform != "win32", "Windows writes not qualified; use a tested local macOS runtime")
         folder = self.root / ".nb_project_bundle"
         lock = folder / "write.lock"
-        try:
-            lock.mkdir()
-        except FileExistsError as exc:
-            raise BundleError("writer lock held; inspect/recover deliberately") from exc
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                lock.mkdir()
+                break
+            except FileExistsError as exc:
+                if time.monotonic() > deadline:
+                    raise BundleError("writer lock held; inspect/recover deliberately") from exc
+                time.sleep(0.05)
         try:
             (lock / "owner.json").write_bytes(canonical({"pid": os.getpid(), "host": socket.gethostname(), "at": now()}))
             raw = read_bounded(self.root / STATE_PATH, MAX_JSON, "state exceeds 20 MiB or changed while saving")
             # Matching bytes under the lock retain the revision validated on open.
-            require(digest_bytes(raw) == self._loaded_digest,
-                    "stale state; reload and reconcile, edits retained")
             if not self.unsaved:
                 return {"state_revision": self._loaded_revision, "transaction": self.state["last_transaction"]}
-            trial = copy.deepcopy(self.state)
-            trial["state_revision"] = self._loaded_revision + 1
+            if digest_bytes(raw) == self._loaded_digest:
+                trial = copy.deepcopy(self.state)
+            else:
+                trial = self._rebase(validate_state(parse_json(raw)))
+            trial["state_revision"] += 1
             trial["last_transaction"] = str(uuid.uuid4())
             for event in trial["history"]:
                 if event["transaction"] is None:
@@ -1999,6 +2172,7 @@ class ProjectBundle:
             self._loaded_revision = trial["state_revision"]
             self._dirty = False
             self._reindex()
+            self._mark_base()
             self._snapshots.clear()
             return {"state_revision": trial["state_revision"], "transaction": trial["last_transaction"]}
         finally:

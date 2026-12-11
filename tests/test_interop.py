@@ -122,7 +122,7 @@ class NativeExchangeTests(unittest.TestCase):
             result = r_call("archive-invalid", self.base / ("r-bad-%s" % index), archive)
             self.assertEqual(result.stdout.strip(), "REJECTED", kind)
 
-    def test_r_default_large_registration_does_not_hash(self):
+    def test_r_opt_out_large_registration_does_not_hash(self):
         p, *_ = make_project(self.base / "large-r")
         with (p.root / "large.h5ad").open("wb") as stream:
             stream.truncate(1024**3)

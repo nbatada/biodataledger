@@ -234,7 +234,7 @@ cat(jsonlite::toJSON(list(matches = unname(lapply(p$find_figures(), function(x) 
             stream.truncate(1024**3)
         with patch("biodataledger.core.fingerprint", side_effect=AssertionError("unexpected data read")):
             q = ProjectBundle.open(self.root)
-            ref = q.register_data("large.h5ad", "opaque")
+            ref = q.register_data("large.h5ad", "opaque", hash=False)
             self.assertEqual(q.get_data(ref=ref, check_files=True).path, huge.resolve())
             out = q.get_output_dir("qc")
             self.assertFalse(out.exists())

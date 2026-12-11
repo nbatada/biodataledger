@@ -97,7 +97,7 @@ class HandoffInspectionTests(unittest.TestCase):
         self.assertIn("DIGEST_MISMATCH", report["output"]["verification_error"])
         with self.assertRaisesRegex(BundleError, "EXACT_REF"):
             self.project.inspect_handoff("DATA-001", output)
-        unhashed = self.project.register_data("input.csv", "unhashed")
+        unhashed = self.project.register_data("input.csv", "unhashed", hash=False)
         report = self.project.inspect_handoff(unhashed, output)
         self.assertIn("MISSING_DIGEST", report["input"]["verification_error"])
 
@@ -237,7 +237,7 @@ class ResumeTests(unittest.TestCase):
         self.project.save(next_task="Inspect this figure", refs=[figure])
         (self.root / "table.csv").write_bytes(b"sample,value\nS1,9\n")
         self.assert_figure_table_refused("DIGEST_MISMATCH")
-        unhashed = self.project.register_data("table.csv", "rendering")
+        unhashed = self.project.register_data("table.csv", "rendering", hash=False)
         wrong = self.project.register_figure("plot.svg", "plot", analysis=producer,
             figure_sources={"rendering_inputs": [unhashed], "relationship": "declared"})
         self.project.save(next_task="Inspect this figure", refs=[wrong])

@@ -27,6 +27,20 @@
   on a ticket. `bdl-pilot-report` adds these columns and a paired baseline
   versus BDL table showing net change after BDL's own overhead.
 
+- Fixed five confirmed audit bugs in Python and R. `update_record` accepts
+  `ID@revision` text in `inputs` and rejects other text links before staging,
+  so one bad call no longer blocks every later save. `register_data` hashes
+  local files by default (`hash=False` opts out). A relative path that names a
+  different file in the working directory is refused instead of silently
+  recording the project-root file. R registry writes work on Linux. Concurrent
+  saves merge non-conflicting edits, record IDs are reserved on disk, and the
+  writer lock waits up to 5 seconds. A merge refuses a file another writer
+  registered concurrently with the same role and digest, so `ensure_data` retries
+  never create duplicates.
+
+- Added native R and Python `find_data` for filename or path lookup and
+  `ensure_data` for retrying plain file registration with SHA-256 verification.
+
 - Added `bdl-resume --figure-table` for a saved task citing a figure. It returns
   the exact declared plotting table, its verified digest, inline small CSV data
   and any explicitly cited decision text.

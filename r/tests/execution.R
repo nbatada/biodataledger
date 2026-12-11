@@ -45,7 +45,7 @@ main <- function() {
             identical(reopened$get_execution(receipt$receipt_ref)$status, "succeeded"))
 
   writeLines("unhashed", file.path(root, "unhashed.txt"))
-  unhashed <- reopened$register_data("unhashed.txt", "optional")
+  unhashed <- reopened$register_data("unhashed.txt", "optional", hash = FALSE)
   optional <- reopened$register_analysis("Optional verification", list(unhashed), code = "analysis.R")
   required <- tryCatch(reopened$run_analysis(optional, "ignore_it"), BioDataLedgerExecutionError = identity)
   optional_receipt <- reopened$run_analysis(optional, "ignore_it", verify_inputs = FALSE)
