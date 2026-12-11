@@ -62,9 +62,28 @@ class LookupTests(unittest.TestCase):
         self.assertEqual((item["code"][0]["path"], item["code"][0]["file"]), (str(self.root / "pca.py"), "match"))
         self.assertTrue(Path(item["code"][0]["snapshot"]).is_file())
         (self.root / "pca.py").write_text("changed\n")
-        self.assertEqual(ProjectBundle.open(self.root).find("pca", limit=1)["items"][0]["code"][0]["file"], "changed")
+        self.assertEqual(ProjectBundle.open(self.root).find("PCA for cohort B", limit=1)["items"][0]["code"][0]["file"], "changed")
         self.assertEqual(self.project.find("cohortA")["items"][0]["ref"], "DATA-002@1")
         self.assertEqual(self.project.find("nothing here")["items"], [])
+
+    def test_current_purpose_finds_older_revision_and_counts_its_missing_file_once(self):
+        p = self.project
+        p.set_current(self.b, "backup", "same selected input")
+        (self.root / "next.csv").write_text("sample,PC1\nS3,2\n")
+        p.update_record(self.b, {"path": "next.csv"}, "replacement export")
+        p.save()
+        (self.root / "cohortB_counts.csv").unlink()
+        for query in ("", "pca"):
+            python = p.find(query)
+            proc = subprocess.run(["Rscript", "--vanilla", "-e", R_FIND, str(self.root), query],
+                                  capture_output=True, text=True, env=self.r_env(), check=True)
+            for report in (python, json.loads(proc.stdout)):
+                if query:
+                    self.assertEqual(report["items"][0]["ref"], "DATA-001@1")
+                else:
+                    self.assertEqual(report["changed_total"], 1)
+                    self.assertEqual(report["changed"], [{"ref": "DATA-001@1", "file": "missing"}])
+                    self.assertTrue(all(c["file"] == "missing" for c in report["current"]))
 
     def test_bounds_and_cli(self):
         with self.assertRaises(BundleError):
@@ -73,7 +92,7 @@ class LookupTests(unittest.TestCase):
         p.update_record(self.ana, {"params": {"cohort": "B", "notes": "x" * 5000}}, "long params")
         item = p.find("notes", limit=1)["items"][0]
         self.assertEqual((item["ref"], item["params"], item["params_omitted"]), ("ANA-001@2", None, True))
-        p.find("pca", limit=1)["items"][0]["params"]["cohort"] = "A"
+        p.find("PCA for cohort B", limit=1)["items"][0]["params"]["cohort"] = "A"
         self.assertEqual(p.get_analysis("ANA-002@1").params["cohort"], "B")
         with self.assertRaises(BundleError):
             p.find("x" * 201)

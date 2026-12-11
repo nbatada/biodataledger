@@ -341,6 +341,11 @@ class LineageIndex:
         for rec in project.state['records']:
             self.add(project, rec)
 
+    def complete_figure_sources(self, project, record):
+        # The execution writer only fills previously unknown source links on a pending figure.
+        self.nodes.discard(_node(project._ref(record)))
+        self.add(project, record)
+
     def add(self, project, rec):
         ref = project._ref(rec)
         node = _node(ref)

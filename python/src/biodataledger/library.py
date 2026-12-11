@@ -13,6 +13,7 @@ import tempfile
 from .core import BundleError, ProjectBundle, require
 
 TAG = "bdl-script"
+PLOT_TABLE_TAG = "bdl-plot-table-output-2"
 LANGUAGES = {".py": "Python", ".R": "R", ".r": "R"}
 FIELDS = ("PURPOSE", "INPUTS", "OUTPUTS", "LIMITATIONS", "PARAMS")
 _R_CALL = ("a<-commandArgs(TRUE);utils::capture.output(r<-BioDataLedger::%s,file=stderr());"
@@ -72,6 +73,11 @@ def run_script(project, name, inputs, params=None, outputs=None, seeds=None, lib
                                          code=snapshot["files"][0]["path"], method="%s@%d" % (name, version),
                                          params=dict(defaults, **params), helper_refs=[helper])
     outputs = outputs or [{"path": name + ".pdf", "kind": "figure", "type": name}]
+    if (PLOT_TABLE_TAG in descriptor["tags"] and len(outputs) >= 2
+            and all(isinstance(item, dict) for item in outputs[:2])
+            and outputs[0].get("kind") == "figure" and outputs[1].get("kind") == "result"
+            and not {"figure_sources", "rendering_output"}.intersection(outputs[0])):
+        outputs = [dict(outputs[0], rendering_output=2), *outputs[1:]]
     return project.run_analysis(analysis, "run", outputs, seeds)
 
 
@@ -90,6 +96,8 @@ def publish(path, note, library=None):
     require(isinstance(note, str) and note.strip(), "a change note is required")
     root = _library(library)
     script = _exec(path)
+    plot_table = script.get("PLOT_TABLE_OUTPUT")
+    require(plot_table is None or type(plot_table) is int and plot_table == 2, "PLOT_TABLE_OUTPUT must be 2")
     with tempfile.TemporaryDirectory() as tmp:
         try:
             script["test"](tmp)
@@ -104,7 +112,7 @@ def publish(path, note, library=None):
                 "parameters": json.dumps(script["PARAMS"], sort_keys=True),
                 "example": "bdl-scripts run %s --input REF --set NAME=VALUE" % path.stem}
     ref = lib.register_helper(path.stem, language=language, purpose=script["PURPOSE"], contract=contract,
-                              source=target.name, function="run", tags=[TAG],
+                              source=target.name, function="run", tags=[TAG] if plot_table is None else [TAG, PLOT_TABLE_TAG],
                               ref=lib._ref(prior[0]) if prior else None, reason=note)
     lib.save_and_confirm()
     return {"name": path.stem, "version": ref["revision"], "language": language, "note": note}

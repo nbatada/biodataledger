@@ -1558,6 +1558,9 @@ class ProjectBundle:
 
     def set_next_task(self, text, refs=None):
         """Stage task text with optional citations to exact local records."""
+        self.set_context({"next_task": self._next_task_text(text, refs)})
+
+    def _next_task_text(self, text, refs):
         require(isinstance(text, str) and text.strip(), "next task text required")
         try:
             text.encode("utf-8")
@@ -1579,7 +1582,7 @@ class ProjectBundle:
             mentions.append(mention)
         if mentions:
             text += "\nRefs: " + ", ".join(mentions)
-        self.set_context({"next_task": text})
+        return text
 
     def record_decision(self, text, reason, targets):
         require(isinstance(reason, str) and reason.strip() and isinstance(targets, list), "reason/targets required")
@@ -2200,9 +2203,10 @@ class ProjectBundle:
         from .checkpoint import checkpoint
         return checkpoint(self, step, objects, next_task, refs)
 
-    def restore(self, namespace):
+    def restore(self, namespace, *, checkpoint_id=None, cumulative=False):
+        """Restore the objects saved together at one checkpoint."""
         from .checkpoint import restore
-        return restore(self, namespace)
+        return restore(self, namespace, checkpoint_id, cumulative)
 
     def get_execution(self, ref):
         from .execution import get_execution

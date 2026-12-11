@@ -15,7 +15,9 @@ bdl_rerun_figure(project, ref, set, object_checks = list())
 \item{ref}{Exact figure reference, such as \code{"FIG-012@1"}.}
 \item{set}{Named list of recorded params to change.}
 \item{object_checks}{Live-object checks passed to \code{run_analysis}. Required, with
-\code{OBJECT_CHECKS_REQUIRED} otherwise, when the original run checked live objects.}
+\code{OBJECT_CHECKS_REQUIRED} otherwise, when the original run checked live objects.
+Use the recorded input refs and assay and layer selectors. Older receipts preserve
+the input refs.}
 }
 \value{
 \code{bdl_recipe} returns the figure ref and path, \code{rerunnable} and

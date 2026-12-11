@@ -3,7 +3,8 @@ import copy
 from pathlib import Path
 import re
 
-from .core import BundleError, digest_bytes, fingerprint, require
+from .core import BundleError, digest_bytes, fingerprint, require, safe_relative
+from .figure_sources import KEY as FIGURE_SOURCES_KEY, normalize as normalize_figure_sources
 
 
 KEY = "execution_receipt"
@@ -133,6 +134,11 @@ def _valid_receipt(value):
                 or "record_ref" in item and not ref(item["record_ref"])
                 or item.get("status") == "registered" and (not digest(item.get("digest")) or not ref(item.get("record_ref")))):
             return False
+    parents = value.get("rerun_output_parents")
+    if parents is not None and (not isinstance(parents, list) or len(parents) != len(value["outputs"])
+            or any(not ref(parent) if item["kind"] == "figure" else parent is not None
+                   for item, parent in zip(value["outputs"], parents))):
+        return False
     if phases["callback_invoked"] and not phases["code_executed"] or phases["code_executed"] and not phases["execution_started"]:
         return False
     if status == "started":
@@ -180,6 +186,9 @@ def _bound_receipt(project, rec, receipt):
         if (output["sha256"] != item["digest"] or producer != receipt["run_ref"]
                 or item["kind"] == "figure" and output["type"] != item["type"]):
             return False
+    for parent in receipt.get("rerun_output_parents") or []:
+        if parent is not None:
+            project._record(parent, "figure")
     return True
 
 
@@ -187,11 +196,13 @@ def _outputs(project, outputs):
     require(isinstance(outputs, list) and len(outputs) <= MAX_ITEMS, "outputs must be a list of at most 100 items")
     checked, paths = [], set()
     for item in outputs:
-        require(isinstance(item, dict) and set(item) <= {"path", "kind", "type"} and {"path", "kind"} <= set(item),
+        require(isinstance(item, dict) and set(item) <= {"path", "kind", "type", "figure_sources", "rendering_output"}
+                and {"path", "kind"} <= set(item),
                 "output must contain path and kind")
         require(item["kind"] in ("result", "figure"), "output kind must be result or figure")
         require(item["kind"] != "figure" or isinstance(item.get("type"), str) and item["type"], "figure output requires type")
-        require(item["kind"] != "result" or "type" not in item, "result output cannot have type")
+        require(item["kind"] != "result" or set(item) == {"path", "kind"},
+                "result output cannot have figure fields")
         require(isinstance(item["path"], str) and item["path"] and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", item["path"]), "output path required")
         path = Path(item["path"]).expanduser()
         relative = not path.is_absolute()
@@ -204,7 +215,18 @@ def _outputs(project, outputs):
         registry = (project.root / ".nb_project_bundle").resolve()
         require(registry not in (resolved, *resolved.parents), "registry-internal output prohibited")
         paths.add(str(resolved))
-        checked.append({"path": str(resolved), "kind": item["kind"], **({"type": item["type"]} if "type" in item else {})})
+        spec = dict(item, path=str(resolved))
+        if "figure_sources" in spec:
+            spec["figure_sources"] = normalize_figure_sources(spec["figure_sources"], project, require, safe_relative)
+        if "rendering_output" in spec:
+            slot = spec["rendering_output"]
+            require(type(slot) is int and 1 <= slot <= len(outputs), "rendering_output must be a 1-based output position")
+            require(spec.get("figure_sources", {}).get("rendering_inputs") is None,
+                    "choose either rendering_inputs or rendering_output")
+        checked.append(spec)
+    for spec in checked:
+        if "rendering_output" in spec:
+            require(checked[spec["rendering_output"] - 1]["kind"] == "result", "rendering_output must select a result")
     return checked
 
 
@@ -251,36 +273,54 @@ def _input_paths(project, source, verify):
     return result, paths, failed
 
 
-def _capture_outputs(project, run_ref, outputs):
-    observed, incomplete = [], False
+def _capture_outputs(project, run_ref, outputs, succeeded):
+    observed = []
     for item in outputs:
-        entry = copy.deepcopy(item)
+        entry = dict(item, status="observed")
+        observed.append(entry)
         path = Path(item["path"])
-        if not path.exists() or not path.is_file():
+        if not path.is_file():
             entry["status"] = "missing"
-            observed.append(entry)
-            incomplete = True
             continue
         try:
             entry["digest"] = fingerprint(path)
         except OSError:
             entry["status"] = "unreadable"
-            observed.append(entry)
-            incomplete = True
+
+    for entry in observed:
+        if entry["status"] != "observed":
             continue
-        entry["status"] = "observed"
         try:
-            if item["kind"] == "result":
-                entry["record_ref"] = project.register_result(str(path), run_ref, hash=True)
+            if entry["kind"] == "result":
+                registered = project.register_result(entry["path"], run_ref, hash=True)
             else:
-                entry["record_ref"] = project.register_figure(str(path), item["type"], analysis=run_ref)
-            require(project._record(entry["record_ref"])["sha256"] == entry["digest"], "output changed while registering")
+                sources = copy.deepcopy(entry.get("figure_sources"))
+                if sources is not None and sources.get("generating_code") is None:
+                    sources["generating_code"] = {"record": run_ref, "index": 0}
+                registered = project.register_figure(entry["path"], entry["type"], analysis=run_ref, figure_sources=sources)
+            require(project._record(registered)["sha256"] == entry["digest"], "output changed while registering")
+            entry["record_ref"] = registered
             entry["status"] = "registered"
         except (BundleError, OSError) as exc:
             entry["status"] = "registration_failed"
             entry["error"] = _bounded(exc)
-            incomplete = True
-        observed.append(entry)
+    incomplete = any(entry["status"] != "registered" for entry in observed)
+    if succeeded and not incomplete:
+        links = []
+        for entry in observed:
+            if "rendering_output" not in entry:
+                continue
+            figure = project._record(entry["record_ref"], "figure")
+            table = observed[entry["rendering_output"] - 1]["record_ref"]
+            sources = dict(figure["details"].get(FIGURE_SOURCES_KEY, {}),
+                           relationship="declared", rendering_inputs=[table])
+            if sources.get("generating_code") is None:
+                sources["generating_code"] = {"record": run_ref, "index": 0}
+            links.append((figure, normalize_figure_sources(sources, project, require, safe_relative)))
+        # Complete the newly staged figure declarations before the terminal save.
+        for figure, sources in links:
+            figure["details"][FIGURE_SOURCES_KEY] = sources
+            project._lineage.complete_figure_sources(project, figure)
     return observed, incomplete
 
 
@@ -301,7 +341,8 @@ def _terminal(project, run_ref, receipt, status, error=None):
     return receipt
 
 
-def run_analysis(project, analysis_ref, entry_point, outputs=[], seeds=None, verify_inputs=True, verify_code=True):
+def run_analysis(project, analysis_ref, entry_point, outputs=[], seeds=None, verify_inputs=True, verify_code=True,
+                 *, rerun_output_parents=None):
     """Execute exactly one captured Python callback and retain only scoped observations."""
     source = project._record(analysis_ref, "analysis")
     require(isinstance(entry_point, str) and re.fullmatch(r"[A-Za-z_]\w*", entry_point), "entry_point must be a Python function name")
@@ -311,6 +352,12 @@ def run_analysis(project, analysis_ref, entry_point, outputs=[], seeds=None, ver
             "execution requires exactly one snapshotted code file")
     require(len(source["inputs"] or []) <= MAX_ITEMS, "analysis has more than 100 inputs")
     checked_outputs = _outputs(project, outputs)
+    if rerun_output_parents is not None:
+        require(len(rerun_output_parents) == len(checked_outputs), "rerun parent slots must match outputs")
+        rerun_output_parents = [
+            project._ref(project._record(parent, "figure")) if spec["kind"] == "figure" else None
+            for spec, parent in zip(checked_outputs, rerun_output_parents)
+        ]
 
     run = project._new("analysis", source["name"] + " execution")
     run.update(inputs=copy.deepcopy(source["inputs"]), code=copy.deepcopy(source["code"]), method=copy.deepcopy(source["method"]),
@@ -319,6 +366,8 @@ def run_analysis(project, analysis_ref, entry_point, outputs=[], seeds=None, ver
         if field in source:
             run[field] = copy.deepcopy(source[field])
     receipt = _receipt(project, source, run, entry_point, seeds, checked_outputs)
+    if rerun_output_parents is not None:
+        receipt["rerun_output_parents"] = rerun_output_parents
     run["details"].pop(KEY, None)
     run["details"][KEY] = receipt
     run_ref = project._stage(run, "run_analysis_started", context_check=False)
@@ -360,11 +409,11 @@ def run_analysis(project, analysis_ref, entry_point, outputs=[], seeds=None, ver
                 checkpoint("after_callback")
             except (BundleError, OSError):
                 pass  # Retain the original callback failure and latest failed check.
-        receipt["outputs"], _ = _capture_outputs(project, run_ref, checked_outputs)
+        receipt["outputs"], _ = _capture_outputs(project, run_ref, checked_outputs, succeeded=False)
         terminal = _terminal(project, run_ref, receipt, "failed", exc)
         raise ExecutionError("execution failed: " + _bounded(exc), terminal) from exc
 
-    observed, incomplete = _capture_outputs(project, run_ref, checked_outputs)
+    observed, incomplete = _capture_outputs(project, run_ref, checked_outputs, succeeded=True)
     receipt["outputs"] = observed
     if incomplete:
         terminal = _terminal(project, run_ref, receipt, "incomplete", "required output missing, unreadable, or unregistered")

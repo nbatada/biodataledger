@@ -41,8 +41,9 @@ when nobody has recorded its broader purpose.
 A dead chat loses its context and its R or Python console. Record each step as
 it finishes, so a new chat with an empty console can continue in one command.
 
-After each step, pass the step and any expensive objects it produced. This
-replaces separate `register_data` and `save` calls and costs one call per step.
+After each step, pass the objects you want to recover together. Include any
+object from an earlier step that the next task still needs. This replaces
+separate `register_data` and `save` calls.
 
 ```r
 p$checkpoint("Ran DESeq on the approved cohort", objects = list(dds = dds, res = res),
@@ -59,12 +60,28 @@ In the new chat run:
 bdl-resume --session
 ```
 
-The JSON adds the last five steps, current data, saved objects and a restore
-script for each language. Run the script in the console, or call
+The JSON reports recent steps and their IDs, current data, the selected
+checkpoint, its saved objects and a restore script for each applicable language.
+The checkpoint's task source shows whether the caller supplied the task or
+carried an earlier task forward. The top-level task comes from the current
+project registry. If a concurrent save conflicts, the open handle retains the
+pending checkpoint. Reopen the project separately to see what was saved.
+Reconcile the conflict before saving the original handle or retrying the step.
+
+Run the script in the console, or call
 `ProjectBundle$open(project_dir)$restore()` in R or
-`ProjectBundle.open(project_dir).restore(globals())` in Python. Each object is
-reloaded from its file after its SHA-256 is verified. Objects kept only in
-memory are lost with the console and must be recomputed.
+`ProjectBundle.open(project_dir).restore(globals())` in Python for the latest
+checkpoint. Use an empty console to recover that set of objects on its own.
+Restore verifies and loads all selected files before replacing any destination
+bindings. Objects kept only in memory are lost with the console and must be
+recomputed.
+
+Use `bdl-resume --session --checkpoint CHECKPOINT_ID` to select an earlier step.
+Use `bdl-resume --session --cumulative` to deliberately recover the latest
+object of each name across steps. Older projects may report
+`legacy_membership_unknown` when their history lacks exact checkpoint
+membership. Cumulative recovery is available for these projects. Use the
+reported revisions to check whether cumulative objects belong together.
 
 ## Retrieve the figure's verified plotting table
 

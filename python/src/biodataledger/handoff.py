@@ -18,10 +18,16 @@ def main(argv=None):
                         help="verify the sole declared rendering table of the cited figure")
     parser.add_argument("--session", action="store_true",
                         help="add the last checkpointed steps, current data and scripts that reload saved objects")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--checkpoint", metavar="CHECKPOINT_ID", help="select an earlier checkpoint from --session")
+    group.add_argument("--cumulative", action="store_true", help="recover the latest saved object of each name")
     args = parser.parse_args(argv)
+    if not args.session and (args.checkpoint is not None or args.cumulative):
+        parser.error("--checkpoint and --cumulative require --session")
     try:
         project = ProjectBundle.open(args.project_dir)
-        report = brief(project) if args.session else project.resume()
+        report = (brief(project, checkpoint_id=args.checkpoint, cumulative=args.cumulative)
+                  if args.session else project.resume())
         if args.figure_table:
             report["figure_table"] = _figure_table(project, report)
             report["recorded_decisions"] = _recorded_decisions(project, report["citations"])

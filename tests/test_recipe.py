@@ -9,6 +9,8 @@ from io import StringIO
 from unittest.mock import patch
 
 from biodataledger import BundleError, ProjectBundle
+from biodataledger.execution import ExecutionError
+from biodataledger.handoff import main as resume_main
 from biodataledger.recipe import main, recipe, rerun_figure
 
 
@@ -88,6 +90,12 @@ class RecipeTests(unittest.TestCase):
                                                  {"path": "two-r2.svg", "kind": "figure", "type": "x"}])
         out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"size": 2})
         self.assertEqual([Path(x["path"]).name for x in out["outputs"]], ["two-r3.svg", "two-r4.svg"])
+        reopened = ProjectBundle.open(self.root)
+        for old, new in zip(receipt["outputs"], out["outputs"]):
+            self.assertEqual(recipe(reopened, new["record_ref"])["rerun_of"]["of"], old["record_ref"])
+        direct = reopened.run_analysis(out["template_ref"], "run",
+            [{"path": "other.svg", "kind": "figure", "type": "x"}])
+        self.assertIsNone(recipe(reopened, direct["outputs"][0]["record_ref"])["rerun_of"])
 
     def test_failed_run_figure_reports_not_rerunnable(self):
         from biodataledger.execution import ExecutionError
@@ -113,6 +121,67 @@ class RecipeTests(unittest.TestCase):
         receipt = self.p.run_analysis(bound, "run", [{"path": "bound.json", "kind": "figure", "type": "scatter"}])
         out = rerun_figure(self.p, receipt["outputs"][0]["record_ref"], {"legend": "top"})
         self.assertEqual(json.loads(Path(out["path"]).read_text())["params"]["legend"], "top")
+        reopened = ProjectBundle.open(self.root)
+        info = recipe(reopened, out["figure_ref"])
+        self.assertEqual(info["rerun_of"]["of"], receipt["outputs"][0]["record_ref"])
+        self.assertEqual(reopened.get_analysis(info["template_ref"]).details["bl_metadata_bindings"],
+                         reopened.get_analysis(bound).details["bl_metadata_bindings"])
+
+    def test_explicit_rendering_table_survives_relocation_and_rerun(self):
+        import shutil
+
+        (self.root / "annotations.csv").write_text("sample,group\nS1,control\n")
+        table = self.p.get_analysis(self.template).inputs[0]
+        annotations = self.p.register_data("annotations.csv", "annotations")
+        plot = self.p.update_record(self.template, {"inputs": [table, annotations]}, "Add separate annotations")
+        result = self.p.run_analysis(plot, "run", [{
+            "path": "declared.json", "kind": "figure", "type": "scatter",
+            "figure_sources": {"relationship": "declared", "rendering_inputs": [table]},
+        }])
+        figure = result["outputs"][0]["record_ref"]
+        moved = Path(self.tmp.name + "-declared")
+        shutil.move(self.root, moved)
+        self.addCleanup(shutil.rmtree, moved)
+        project = ProjectBundle.open(moved)
+        card = project.find("declared")["items"][0]
+        self.assertEqual(card["rendering_inputs"][0]["ref"], table["id"] + "@" + str(table["revision"]))
+        self.assertEqual(Path(card["rendering_inputs"][0]["path"]), moved.resolve() / "table.csv")
+        changed = rerun_figure(project, figure, {"font_size": 12})["figure_ref"]
+        for ref in (figure, changed):
+            project.save(next_task="Verify the plotting table", refs=[ref])
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(resume_main(["--figure-table", str(moved)]), 0)
+            report = json.loads(output.getvalue())["figure_table"]
+            self.assertEqual(report["table_ref"], table)
+            self.assertEqual(report["registered_sha256"], report["observed_sha256"])
+
+    def test_sibling_table_is_linked_only_when_registered_after_successful_callback(self):
+        (self.root / "sibling.py").write_text(
+            "from pathlib import Path\n"
+            "def run(inputs, params, seeds, outputs):\n"
+            "    Path(outputs[0]).write_text('figure')\n"
+            "    if params['table']:\n"
+            "        Path(outputs[1]).write_text('x\\n1\\n')\n"
+            "    if params['fail']:\n"
+            "        raise RuntimeError('stop after writing outputs')\n")
+        template = self.p.register_analysis("Sibling table", [], code="sibling.py",
+                                            params={"table": True, "fail": False})
+        cases = ((False, False, False, "incomplete"), (True, True, False, "failed"),
+                 (True, False, True, "incomplete"))
+        for index, (table, fail, extra_output, status) in enumerate(cases):
+            variant = self.p.update_record(template, {"params": {"table": table, "fail": fail}}, status)
+            outputs = [{"path": f"sibling-{index}.txt", "kind": "figure", "type": "scatter", "rendering_output": 2},
+                       {"path": f"table-{index}.csv", "kind": "result"}]
+            if extra_output:
+                outputs.append({"path": "missing-third.csv", "kind": "result"})
+            with self.assertRaises(ExecutionError) as raised:
+                self.p.run_analysis(variant, "run", outputs)
+            self.assertEqual(raised.exception.receipt["status"], status)
+            ref = raised.exception.receipt["outputs"][0]["record_ref"]
+            self.assertIsNone(self.p.get_figure(ref).rendering_inputs)
+            if extra_output:
+                self.assertEqual(raised.exception.receipt["outputs"][1]["status"], "registered")
 
     def test_moved_project_reruns_beside_its_own_figure(self):
         import shutil

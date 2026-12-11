@@ -33,9 +33,16 @@ local({
   writeLines("run <- function(inputs,params,seeds,outputs) writeLines(as.character(params$n),outputs[[1]])",file.path(root,"fig.R"))
   plot <- ledger$register_analysis("synthetic plot",list(data),code="fig.R",method="synthetic",params=list(n=1))
   fig <- ledger$run_analysis(plot,"run",list(list(path="fig.txt",kind="figure",type="x")),object_checks=list(spec))$outputs[[1]]$record_ref
+  reopened <- ProjectBundle$open(root)
+  wrong_layer <- spec; wrong_layer$layer <- "data"
   stopifnot(bdl_recipe(ledger,fig)$object_checks_required,
             startsWith(tryCatch(bdl_rerun_figure(ledger,fig,list(n=2)),error=conditionMessage),"OBJECT_CHECKS_REQUIRED"),
-            identical(readLines(bdl_rerun_figure(ledger,fig,list(n=2),object_checks=list(spec))$path),"2"))
+            startsWith(tryCatch(bdl_rerun_figure(reopened,fig,list(n=2),object_checks=list(wrong_layer)),error=conditionMessage),
+                       "OBJECT_CHECKS_REQUIRED"))
+  rerun <- bdl_rerun_figure(reopened,fig,list(n=2),object_checks=list(spec))
+  stopifnot(identical(readLines(rerun$path),"2"),
+            identical(reopened$get_execution(rerun$receipt_ref)$object_check_specs[[1L]]$layer, "counts"))
+  ledger <- reopened
   object$cells$cell_id[[1]] <- "WRONG"
   failure <- tryCatch(ledger$run_analysis(analysis,"run",object_checks=list(spec)),error=identity)
   stopifnot(failure$receipt$status=="blocked",!failure$receipt$phases$callback_invoked, failure$receipt$input_checkpoints$checks[[1]]$objects[[1]]$overall=="BLOCKED")

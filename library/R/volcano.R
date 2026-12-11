@@ -1,6 +1,7 @@
 PURPOSE <- "Volcano plot from a differential-expression table"
 INPUTS <- "1: CSV/TSV with one row per feature, a log2 fold-change column and an adjusted p-value column"
 OUTPUTS <- "1: figure (format from extension); optional 2: plot table CSV with a status column (up, down, ns)"
+PLOT_TABLE_OUTPUT <- 2L
 LIMITATIONS <- "Plots supplied statistics only; never tests or adjusts p-values. Thresholds are inclusive"
 PARAMS <- list(logfc_col = "log2FoldChange", p_col = "padj", label_col = "", contrast = "", logfc_cutoff = 1,
                p_cutoff = 0.05, zero_p_floor = NULL, top_labels = 10L, exclude = list(), font_size = 10,

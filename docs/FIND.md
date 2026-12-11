@@ -33,7 +33,7 @@ after they were recorded; `changed_total` counts all of them.
 
 Query words are matched against record names, roles, types, methods,
 descriptions, paths, current purposes and recorded param names and values.
-Results rank by matched words, then figure before analysis before data, then
+An exact purpose query returns its selected DATA revision first, including when a newer revision exists. Startup checks cover the latest active records and every exact DATA revision selected by purpose, counting each revision once. Remaining results rank by matched words, then figure before analysis before data, then
 newest. Each item is a card with everything needed to run it:
 
 | Field | Meaning |

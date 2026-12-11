@@ -1,6 +1,7 @@
 PURPOSE = "Sample PCA scatter fitted from a feature-by-sample matrix"
 INPUTS = "1: CSV/TSV matrix, first column feature id, one column per sample; optional 2: sample table whose first column is the sample id"
 OUTPUTS = "1: figure (format from extension); optional 2: plot table CSV of sample coordinates and percent variance"
+PLOT_TABLE_OUTPUT = 2
 LIMITATIONS = "Linear PCA on the top-variance features of the values given; no normalization beyond optional log1p and scaling"
 PARAMS = {"n_top_var": 500, "log1p": False, "scale": False, "pcs": [1, 2], "color_by": "", "label": False,
           "exclude": [], "title": "", "font_size": 10, "point_size": 40, "width": 5, "height": 4}
@@ -14,8 +15,10 @@ def run(inputs, params, seeds, outputs):
     import matplotlib.pyplot as plt
     from biodataledger import pl
     p = params
-    read = lambda path, **kw: pd.read_csv(path, sep="\t" if path.endswith((".tsv", ".txt")) else ",", index_col=0, **kw)
-    matrix = read(inputs[0])
+    def read(path, **options):
+        frame = pd.read_csv(path, sep="\t" if path.endswith((".tsv", ".txt")) else ",", **options)
+        return frame.set_index(frame.columns[0])
+    matrix = read(inputs[0], converters={0: str})
     matrix = matrix.drop(columns=[s for s in p["exclude"] if s in matrix.columns]).astype(float)
     if p["log1p"]:
         matrix = np.log1p(matrix)

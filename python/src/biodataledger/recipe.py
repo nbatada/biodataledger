@@ -1,5 +1,6 @@
 """Figure recipes: one-call lookup and parameter-only reruns through run_analysis."""
 import argparse
+import copy
 from contextlib import redirect_stdout
 import json
 from pathlib import Path
@@ -7,7 +8,9 @@ import re
 import subprocess
 import sys
 
-from .core import BundleError, ProjectBundle, require
+from .core import ANALYSIS_PROTOCOL_KEY, BundleError, ProjectBundle, now, require
+from .execution import run_analysis
+from .metadata import BINDINGS_KEY
 
 KEY = "figure_rerun"
 _R_MAIN = ("a<-commandArgs(TRUE);utils::capture.output(r<-BioDataLedger::bdl_rerun_figure(BioDataLedger::ProjectBundle$open(a[[1]]),"
@@ -34,6 +37,12 @@ def recipe(project, ref):
            "method": fig.method, "params": fig.params, "code": fig.code}
     if receipt["status"] == "unknown":
         return out
+    ancestry = template.details.get(KEY)
+    if isinstance(ancestry, dict) and ancestry.get("parent_in_receipt") is True:
+        parents = receipt.get("rerun_output_parents") or []
+        parent = next((parent for item, parent in zip(receipt["outputs"], parents)
+                       if item.get("record_ref") == fig.ref), None)
+        ancestry = {"of": parent, "set": ancestry.get("set")} if parent is not None else None
     inputs = [project.get_data(ref=item["ref"]) for item in receipt["inputs"]]
     out.update(language=receipt["language"], entry_point=receipt["entry_point"], template_ref=receipt["template_ref"],
                run_ref=receipt["run_ref"], seeds=receipt["seeds"],
@@ -42,11 +51,12 @@ def recipe(project, ref):
                inputs=[{"ref": data.ref, "name": data.name, "path": str(data.path)} for data in inputs],
                outputs=[{"kind": item["kind"], "type": item.get("type"), "record_ref": item.get("record_ref"),
                         "path": str((project.get_figure if item["kind"] == "figure" else project.get_data)(ref=item["record_ref"]).path)
-                        if item.get("record_ref") else item["path"]}
+                        if item.get("record_ref") else item["path"],
+                        **{key: item[key] for key in ("figure_sources", "rendering_output") if key in item}}
                        for item in receipt["outputs"]],
                upstream_not_rerun=[(data.scope or {}).get("transformation_ref") for data in inputs
                                    if (data.scope or {}).get("transformation_ref")],
-               rerun_of=template.details.get(KEY))
+               rerun_of=ancestry)
     return out
 
 
@@ -67,18 +77,36 @@ def rerun_figure(project, ref, set):
     unknown = sorted(key for key in set if key not in info["params"])
     require(not unknown, "PARAM_NOT_EXPOSED: " + ", ".join(unknown) + "; recorded params: "
             + ", ".join(sorted(info["params"])) + "; edit the recipe code instead")
-    template = project.get_analysis(info["template_ref"])
-    details = dict(template.details, **{KEY: {"of": info["figure_ref"], "set": set}})
-    label = "%s@%d" % (info["figure_ref"]["id"], info["figure_ref"]["revision"])
-    changes = {"params": dict(info["params"], **set)}
-    if "bl_metadata_bindings" not in template.details:
-        changes["details"] = details
-    template_ref = project.update_record(info["template_ref"], changes,
-                                         "rerun " + label + " with " + json.dumps(set, sort_keys=True))
     taken = []
-    specs = [dict({"path": _next_path(item["path"], taken), "kind": item["kind"]}, **({"type": item["type"]} if item["kind"] == "figure" else {}))
-             for item in info["outputs"]]
-    receipt = project.run_analysis(template_ref, info["entry_point"], specs, info["seeds"], verify_code=False)
+    specs = []
+    for item in info["outputs"]:
+        spec = {"path": _next_path(item["path"], taken), "kind": item["kind"]}
+        if item["kind"] == "figure":
+            spec["type"] = item["type"]
+            if "figure_sources" in item:
+                spec["figure_sources"] = dict(item["figure_sources"], asset_id=None)
+            if "rendering_output" in item:
+                spec["rendering_output"] = item["rendering_output"]
+        specs.append(spec)
+    template = project._record(info["template_ref"], "analysis")
+    parents = [item["record_ref"] if item["kind"] == "figure" else None for item in info["outputs"]]
+    details = dict(template["details"], **{KEY: {"of": info["figure_ref"], "set": set,
+                                               "parent_in_receipt": True}})
+    label = "%s@%d" % (info["figure_ref"]["id"], info["figure_ref"]["revision"])
+    reason = "rerun " + label + " with " + json.dumps(set, sort_keys=True)
+    params = dict(info["params"], **set)
+    if BINDINGS_KEY in template["details"]:
+        require({ANALYSIS_PROTOCOL_KEY, "comparison_plan", "comparison_assessment"}.isdisjoint(template["details"]),
+                "protected analysis requires its dedicated writer")
+        # The recipe revises parameters and ancestry while preserving the exact metadata bindings.
+        revised = copy.deepcopy(template)
+        revised.update(params=params, details=details, created_at=now(),
+                       revision=project._latest_index[template["id"]]["revision"] + 1)
+        template_ref = project._stage(revised, "update_record", reason, context_check=False, capture_code=False)
+    else:
+        template_ref = project.update_record(info["template_ref"], {"params": params, "details": details}, reason)
+    receipt = run_analysis(project, template_ref, info["entry_point"], specs, info["seeds"],
+                           verify_code=False, rerun_output_parents=parents)
     index = next(i for i, item in enumerate(info["outputs"]) if item["record_ref"] == info["figure_ref"])
     output = receipt["outputs"][index]
     return {"figure_ref": output["record_ref"], "path": output["path"], "previous_ref": info["figure_ref"],

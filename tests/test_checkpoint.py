@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -34,12 +35,13 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(second["objects"][0]["ref"], first["objects"][0]["ref"])
         self.assertFalse(self.project.unsaved)
         namespace = {}
-        self.assertEqual(ProjectBundle.open(self.root).restore(namespace), ["table", "n", "scaled"])
-        self.assertEqual(namespace, {"table": {"S1": 1}, "n": 3, "scaled": [0.5]})
+        self.assertEqual(ProjectBundle.open(self.root).restore(namespace), ["table", "scaled"])
+        self.assertEqual(namespace, {"table": {"S1": 1}, "scaled": [0.5]})
         report = self.session()
         self.assertEqual([item["step"] for item in report["last_steps"]], ["load counts", "normalize"])
         self.assertEqual(report["current_data"], {"counts": "DATA-001@1"})
         self.assertEqual(report["next_task"], "Normalize\nRefs: DATA-001@1")
+        self.assertEqual(report["checkpoint"]["task_source"], "carried_forward")
         self.assertIsNone(report["restore_scripts"]["r"])
         script = {}
         exec(report["restore_scripts"]["python"], script)
@@ -51,8 +53,97 @@ class CheckpointTests(unittest.TestCase):
         self.project.update_record(first, {"name": "renamed"}, "metadata correction")
         self.project.save()
         script = {}
-        exec(self.session()["restore_scripts"]["python"], script)
+        ProjectBundle.open(self.root).restore(script, cumulative=True)
         self.assertEqual((script["p"], script["pickle"]), ([2], 2))
+
+    def test_moved_project_restores_one_step_and_can_select_an_older_step(self):
+        older = self.project.checkpoint("fit A", {"counts": ["A"], "fit": {"cohort": "A"}},
+                                        next_task="Review fit A")
+        latest = self.project.checkpoint("load B", {"counts": ["B"]})
+        moved = Path(self.temp.name + "-moved")
+        self.addCleanup(shutil.rmtree, moved)
+        shutil.copytree(self.root, moved)
+        shutil.rmtree(self.root)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            resume_main(["--session", str(moved)])
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["checkpoint"]["checkpoint_id"], latest["checkpoint_id"])
+        self.assertEqual(report["checkpoint"]["task_source"], "carried_forward")
+        self.assertEqual([item["name"] for item in report["objects"]], ["counts"])
+        restored = {}
+        exec(report["restore_scripts"]["python"], restored)
+        self.assertEqual(restored["counts"], ["B"])
+        self.assertNotIn("fit", restored)
+        with redirect_stdout(io.StringIO()) as output:
+            resume_main(["--session", "--checkpoint", older["checkpoint_id"], str(moved)])
+        earlier = json.loads(output.getvalue())
+        self.assertEqual(earlier["checkpoint"]["next_task"], "Review fit A")
+        self.assertEqual(earlier["checkpoint"]["task_source"], "supplied")
+        exp = {}
+        exec(earlier["restore_scripts"]["python"], exp)
+        self.assertEqual((exp["counts"], exp["fit"]), (["A"], {"cohort": "A"}))
+
+    def test_failed_restore_leaves_existing_values_and_new_names_untouched(self):
+        checkpoint = self.project.checkpoint("fit", {"counts": [1], "fit": {"value": 2}})
+        bad_file = Path(checkpoint["objects"][1]["path"])
+        namespace = {"counts": ["old"], "unrelated": 3}
+        good_bytes = bad_file.read_bytes()
+        for bytes_left in (None, good_bytes + b"x"):
+            with self.subTest(bytes_left=bytes_left):
+                if bytes_left is None:
+                    bad_file.unlink()
+                else:
+                    bad_file.write_bytes(bytes_left)
+                with self.assertRaises(ValueError):
+                    ProjectBundle.open(self.root).restore(namespace)
+                self.assertEqual(namespace, {"counts": ["old"], "unrelated": 3})
+
+    def test_legacy_checkpoint_requires_explicit_cumulative_restore(self):
+        self.project.checkpoint("old step", {"counts": [1]})
+        self.project.state["history"][-1].update(action="checkpoint", reason="old step")
+        self.project._event("fixture")
+        self.project.save()
+        report = self.session()
+        self.assertEqual(report["checkpoint_status"], "legacy_membership_unknown")
+        self.assertIsNone(report["restore_scripts"]["python"])
+        namespace = {}
+        with self.assertRaisesRegex(ValueError, "CHECKPOINT_MEMBERSHIP_UNKNOWN"):
+            ProjectBundle.open(self.root).restore(namespace)
+        ProjectBundle.open(self.root).restore(namespace, cumulative=True)
+        self.assertEqual(namespace, {"counts": [1]})
+
+    def test_incomplete_manifest_rejects_exact_restore_before_writing_bindings(self):
+        checkpoint = self.project.checkpoint("fit", {"counts": [1], "fit": {"ready": True}})
+        event = self.project.state["history"][-1]
+        manifest = json.loads(event["reason"])
+        del manifest["objects"][1]["ref"]
+        event["reason"] = json.dumps(manifest)
+        self.project._event("fixture")
+        self.project.save()
+        reopened = ProjectBundle.open(self.root)
+        namespace = {"counts": ["existing"]}
+        with self.assertRaisesRegex(ValueError, "invalid checkpoint object"):
+            reopened.restore(namespace, checkpoint_id=checkpoint["checkpoint_id"])
+        self.assertEqual(namespace, {"counts": ["existing"]})
+        reopened.restore(namespace, cumulative=True)
+        self.assertEqual(namespace, {"counts": [1], "fit": {"ready": True}})
+
+    def test_concurrent_checkpoints_keep_separate_manifests(self):
+        self.project.save()
+        second_writer = ProjectBundle.open(self.root)
+        older = self.project.checkpoint("step", {"fit": {"cohort": "A"}})
+        later = second_writer.checkpoint("step", {"counts": ["B"]})
+        reopened = ProjectBundle.open(self.root)
+        expected = [
+            (older, {"fit": {"cohort": "A"}}),
+            (later, {"counts": ["B"]}),
+        ]
+        for checkpoint, objects in expected:
+            namespace = {}
+            reopened.restore(namespace, checkpoint_id=checkpoint["checkpoint_id"])
+            self.assertEqual(namespace, objects)
+        self.assertEqual(self.session()["checkpoint"]["checkpoint_id"], later["checkpoint_id"])
 
     def test_inactive_checkpoint_is_not_reused(self):
         first = self.project.checkpoint("load", {"n": 3})["objects"][0]["ref"]
@@ -80,6 +171,26 @@ class CheckpointTests(unittest.TestCase):
             self.project.checkpoint("fit", {"value": [__import__("__main__").value]})
         self.assertEqual(list(self.project.get_output_dir("objects").iterdir()), [])
 
+    def test_failed_checkpoint_cannot_leak_partial_objects_or_task(self):
+        self.project.save(next_task="Preserve this task")
+        definition = type("ConsoleOnly", (), {"__module__": "__main__"})
+        attempts = [
+            ({"counts": [1], "fit": definition()}, "new task", None),
+            ({"counts": [1]}, " ", None),
+            ({"counts": [1]}, "new task", ["DATA-999@1"]),
+            ({"counts": [1]}, None, ["DATA-001@1"]),
+        ]
+        for objects, task, refs in attempts:
+            with self.subTest(task=task, refs=refs):
+                with self.assertRaises(ValueError):
+                    self.project.checkpoint("incomplete", objects, next_task=task, refs=refs)
+                self.assertFalse(self.project.unsaved)
+                self.assertEqual(self.project.resume()["next_task"], "Preserve this task")
+        self.project.checkpoint("finished", {"complete": 7})
+        namespace = {}
+        ProjectBundle.open(self.root).restore(namespace, cumulative=True)
+        self.assertEqual(namespace, {"complete": 7})
+
     def test_imported_project_does_not_restore(self):
         self.project.checkpoint("load", {"n": 3})
         self.project.state["imported"] = True
@@ -103,17 +214,25 @@ class CheckpointTests(unittest.TestCase):
         env = dict(os.environ)
         library = env.get("BDL_R_LIB", str(Path(__file__).resolve().parents[1] / ".r-library"))
         env["R_LIBS_USER"] = os.pathsep.join(filter(None, (library, env.get("R_LIBS_USER", ""))))
-        self.project.save()
+        first = self.project.checkpoint("Python fit", {"n": 17})
         code = ('p <- BioDataLedger::ProjectBundle$open(commandArgs(TRUE)[[1]]);'
                 'invisible(p$checkpoint("fit", list(fit = data.frame(a = 1:3))))')
         done = subprocess.run(["Rscript", "--vanilla", "-e", code, str(self.root)], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         report = self.session()
         self.assertEqual(report["last_steps"][-1]["step"], "fit")
+        self.assertEqual(report["last_steps"][-2]["checkpoint_id"], first["checkpoint_id"])
+        self.assertIsNone(report["restore_scripts"]["python"])
+        self.assertEqual(ProjectBundle.open(self.root).restore({}), [])
         done = subprocess.run(["Rscript", "--vanilla", "-e", report["restore_scripts"]["r"] + "cat(sum(fit$a))"],
                               capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(done.stdout, "6")
+        code = f'p <- BioDataLedger::ProjectBundle$open(commandArgs(TRUE)[1]); cat(length(p$restore(checkpoint_id="{first["checkpoint_id"]}")))'
+        done = subprocess.run(["Rscript", "--vanilla", "-e", code, str(self.root)],
+                              capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.stdout, "0")
 
 
 if __name__ == "__main__":

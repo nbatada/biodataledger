@@ -1,9 +1,6 @@
 # Safely update an existing project
 
-The **0.18.0 source version is on `main`**. Resolve the branch to a full commit
-before installation; the latest existing release tag is v0.17.0. No v0.18.0 tag
-is provided. Version 0.18.0 includes analysis input/output timelines, optional
-plotting and renderer guards, a browser snapshot, and managed R session reuse.
+Use the source revision and R download linked from the README for version 0.23.0.
 See the [project overview](../README.md) and
 [API reference](API.md).
 
@@ -54,7 +51,7 @@ the detailed procedure below for safeguards, synthetic checks and reporting.
 ## Source checkout installation
 
 Apply the same live-session and saved-state safeguards above. Record the reviewed
-checkout's full commit and verify its package version is 0.18.0. Install into
+checkout's full commit and verify its package version is 0.23.0. Install into
 a new library/environment, preserving the current one. These commands assume
 compatible dependencies and Python build tools are already available.
 
@@ -62,20 +59,20 @@ R, in a fresh process:
 
 ```r
 package_source <- "/absolute/path/to/reviewed/biodataledger/r"
-new_library <- "/absolute/path/to/new-biodataledger-0.18.0-library"
+new_library <- "/absolute/path/to/new-biodataledger-0.23.0-library"
 stopifnot(!dir.exists(new_library))
 dir.create(new_library, recursive = TRUE)
 install.packages(package_source, repos = NULL, type = "source", lib = new_library)
 library(BioDataLedger, lib.loc = new_library)
-stopifnot(as.character(getNamespaceVersion("BioDataLedger")) == "0.18.0")
+stopifnot(as.character(getNamespaceVersion("BioDataLedger")) == "0.23.0")
 ```
 
 Python, with an unused destination and the chosen compatible interpreter:
 
 ```sh
-python3 -m venv --system-site-packages /absolute/path/to/new-biodataledger-0.18.0-env
-/absolute/path/to/new-biodataledger-0.18.0-env/bin/python -m pip install --no-deps --no-build-isolation /absolute/path/to/reviewed/biodataledger/python
-/absolute/path/to/new-biodataledger-0.18.0-env/bin/python -c 'import biodataledger; assert biodataledger.__version__ == "0.18.0"; print(biodataledger.__file__)'
+python3 -m venv --system-site-packages /absolute/path/to/new-biodataledger-0.23.0-env
+/absolute/path/to/new-biodataledger-0.23.0-env/bin/python -m pip install --no-deps --no-build-isolation /absolute/path/to/reviewed/biodataledger/python
+/absolute/path/to/new-biodataledger-0.23.0-env/bin/python -c 'import biodataledger; assert biodataledger.__version__ == "0.23.0"; print(biodataledger.__file__)'
 ```
 
 The Python environment reuses installed dependencies rather than isolating them.
@@ -90,7 +87,7 @@ package installation and synthetic checks, while keeping scientific save decisio
 with the owner.
 
 ```text
-Safely upgrade this existing BioDataLedger project to source version 0.18.0 on main from
+Safely upgrade this existing BioDataLedger project to source version 0.23.0 on main from
 https://github.com/nbatada/biodataledger. Preserve the project and live analysis.
 Use existing dependencies. Do not change the registry format or scientific choices.
 
@@ -133,7 +130,7 @@ Use existing dependencies. Do not change the registry format or scientific choic
    the environment. An environment that can reuse existing compatible dependencies
    is sufficient; no new scientific software stack is needed.
 
-5. In fresh R/Python processes, verify loaded version 0.18.0 and package path against
+5. In fresh R/Python processes, verify loaded version 0.23.0 and package path against
    the new installation and pinned source commit. Test create/register/save/reopen
    with disposable synthetic files only. Verify the inspection card/status reports
    package version, registry revision and unsaved state, and save_and_confirm gives
@@ -166,21 +163,21 @@ Replace main with its verified full commit SHA for an immutable source pin.
 R, in a fresh process with existing dependencies available:
 
 ```r
-new_library <- "/absolute/path/to/new-biodataledger-0.18.0-library"
+new_library <- "/absolute/path/to/new-biodataledger-0.23.0-library"
 stopifnot(!dir.exists(new_library))
 dir.create(new_library, recursive = TRUE)
 remotes::install_github("nbatada/biodataledger", subdir = "r", ref = "main",
                         lib = new_library, upgrade = "never", dependencies = FALSE)
 library(BioDataLedger, lib.loc = new_library)
-stopifnot(as.character(getNamespaceVersion("BioDataLedger")) == "0.18.0")
+stopifnot(as.character(getNamespaceVersion("BioDataLedger")) == "0.23.0")
 ```
 
 Python, using the chosen compatible interpreter with setuptools/wheel available:
 
 ```sh
-python3 -m venv --system-site-packages /absolute/path/to/new-biodataledger-0.18.0-env
-/absolute/path/to/new-biodataledger-0.18.0-env/bin/python -m pip install --no-deps --no-build-isolation "git+https://github.com/nbatada/biodataledger.git@main#subdirectory=python"
-/absolute/path/to/new-biodataledger-0.18.0-env/bin/python -c 'import biodataledger; print(biodataledger.__version__, biodataledger.__file__)'
+python3 -m venv --system-site-packages /absolute/path/to/new-biodataledger-0.23.0-env
+/absolute/path/to/new-biodataledger-0.23.0-env/bin/python -m pip install --no-deps --no-build-isolation "git+https://github.com/nbatada/biodataledger.git@main#subdirectory=python"
+/absolute/path/to/new-biodataledger-0.23.0-env/bin/python -c 'import biodataledger; print(biodataledger.__version__, biodataledger.__file__)'
 ```
 
 Choose a destination that does not already exist. `--system-site-packages` reuses
