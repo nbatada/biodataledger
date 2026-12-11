@@ -61,6 +61,18 @@ class CheckpointTests(unittest.TestCase):
         ProjectBundle.open(self.root).restore(namespace)
         self.assertEqual(namespace["n"], 3)
 
+    def test_relocated_checkpoint_is_not_reused(self):
+        first = self.project.checkpoint("load", {"n": 3})["objects"][0]
+        moved = self.root / "moved.pkl"
+        Path(first["path"]).rename(moved)
+        self.project.update_record(first["ref"], {"path": str(moved)}, "relocated")
+        self.project.save()
+        moved.unlink()
+        self.project.checkpoint("reload", {"n": 3})
+        namespace = {}
+        ProjectBundle.open(self.root).restore(namespace)
+        self.assertEqual(namespace["n"], 3)
+
     def test_changed_object_bytes_fail_restore(self):
         path = Path(self.project.checkpoint("load", {"n": 3})["objects"][0]["path"])
         path.write_bytes(path.read_bytes() + b"x")

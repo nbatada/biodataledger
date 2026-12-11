@@ -29,6 +29,7 @@ def checkpoint(project, step, objects=None, next_task=None, refs=None):
         os.replace(temp, path)
         previous = latest.get(("pickle", name))
         ref = (project._ref(previous) if previous is not None and previous["status"] == "active" and previous["sha256"] == digest
+                and previous["locator"] == {"kind": "project", "value": "results/objects/" + path.name}
                else project.register_data(path, KEY, name=name, hash=True, **{KEY: {"name": name, "format": "pickle"}}))
         kept.append({"name": name, "ref": ref, "path": str(path)})
     project._event("checkpoint", reason=step)
