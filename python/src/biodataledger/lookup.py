@@ -136,11 +136,12 @@ def find(project, query=None, limit=5):
                 state = _file(project, rec["locator"], rec["size"], rec["created_at"])
                 if state in ("missing", "changed", "modified_after_record"):
                     changed.append({"ref": _text(rec), "file": state})
-        task, name, purpose = (project.state["project"][key] or "" for key in ("next_task", "name", "purpose"))
-        report = {"project": name[:80], "purpose": purpose[:300] or None,
-                  "next_task": task[:300] or None, "registry_revision": project.state["state_revision"],
+        from .related_work import _clip
+        (name, name_cut), (purpose, purpose_cut), (task, task_cut) = (_clip(project.state["project"][key], limit) for key, limit in (("name", 80), ("purpose", 300), ("next_task", 300)))
+        report = {"project": name, "purpose": purpose or None,
+                  "next_task": task or None, "registry_revision": project.state["state_revision"],
                   "unsaved": project.unsaved, "file_check": "size_mtime", "checked": checked,
-                  "changed_total": len(changed), "changed": changed[:10], "current": [], "truncated": len(task) > 300 or len(purpose) > 300 or len(name) > 80}
+                  "changed_total": len(changed), "changed": changed[:10], "current": [], "truncated": name_cut or purpose_cut or task_cut}
         cards = [dict(_card(project, project._record(ref, "data"), purposes), purpose=purpose)
                  for purpose, ref in sorted(project.state["current"].items())]
         return _fit(report, "current", cards, BRIEF_BYTES)

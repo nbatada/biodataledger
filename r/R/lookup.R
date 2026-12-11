@@ -113,13 +113,13 @@
       status <- .lookup_file(root, state, r$locator, r$size, r$created_at)
       if (status %in% c("missing", "changed", "modified_after_record")) changed[[length(changed) + 1L]] <- .obj(ref = .ref_text(r), file = status)
     }
-    text <- function(x) if (is.null(x)) "" else x
-    task <- text(state$project$next_task); name <- text(state$project$name); purpose <- text(state$project$purpose)
-    report <- .obj(project = substr(name, 1L, 80L), purpose = if (nzchar(purpose)) substr(purpose, 1L, 300L) else NULL,
-                   next_task = if (nzchar(task)) substr(task, 1L, 300L) else NULL, registry_revision = state$state_revision,
+    name <- .related_clip(state$project$name, 80L); purpose <- .related_clip(state$project$purpose, 300L); task <- .related_clip(state$project$next_task, 300L)
+    text <- function(x) if (is.null(x$value) || !nzchar(x$value)) NULL else x$value
+    report <- .obj(project = name$value, purpose = text(purpose),
+                   next_task = text(task), registry_revision = state$state_revision,
                    unsaved = dirty, file_check = "size_mtime", checked = length(located), changed_total = length(changed),
                    changed = .arr(utils::head(changed, 10L)), current = .arr(),
-                   truncated = nchar(task) > 300L || nchar(purpose) > 300L || nchar(name) > 80L)
+                   truncated = name$clipped || purpose$clipped || task$clipped)
     cards <- lapply(names(current), function(purpose) {
       card <- .lookup_card(root, state, .record(state, current[[purpose]]), purposes); card$purpose <- purpose; card
     })
