@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a five-minute fresh-session demo for Python and R ([guide](docs/FIVE_MINUTE_DEMO.md)) and a check that the Python source archive keeps its runtime files. CI now installs from the source archive and runs the demo.
+
 ## 0.23.0
 
 - Preserve numeric-looking feature IDs in Python volcano plots and sample IDs in PCA metadata. For a library already in use, publish the updated script to create a new version.
