@@ -48,7 +48,7 @@ jobs:
           "$RUNNER_TEMP/bdl-sdist/bin/python" examples/five_minute.py create "$RUNNER_TEMP/bdl-demo"
           "$RUNNER_TEMP/bdl-sdist/bin/python" examples/five_minute.py resume "$RUNNER_TEMP/bdl-demo"
           "$RUNNER_TEMP/bdl-sdist/bin/python" -c 'from biodataledger import ProjectBundle; import os; ProjectBundle.open(os.environ["RUNNER_TEMP"] + "/bdl-demo").view(open_browser=False)'
-          export R_LIBS="$R_LIBS_USER"
+          export R_LIBS="$PWD/.r-library:$R_LIBS_USER"
           Rscript --vanilla examples/five_minute.R create "$RUNNER_TEMP/bdl-demo-r"
           Rscript --vanilla examples/five_minute.R resume "$RUNNER_TEMP/bdl-demo-r"
       - name: Core-only Python boundary
